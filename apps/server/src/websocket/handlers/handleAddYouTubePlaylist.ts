@@ -13,12 +13,14 @@ export const handleAddYouTubePlaylist: HandlerFunction<ExtractWSRequestFrom["ADD
   server,
 }) => {
   if (IS_DEMO_MODE) return;
-  const { room } = accessToken ? requireRoomAdmin(ws) : requireCanMutate(ws);
+  const authorize = () => (accessToken ? requireRoomAdmin(ws) : requireCanMutate(ws));
+  authorize();
   const notify = (ok: boolean, message: string) =>
     sendUnicast({ ws, message: { type: "YOUTUBE_NOTICE", ok, message } });
 
   const { songs, unplayable, hasMore, error } = await readYouTubePlaylist(playlistId, accessToken);
   if (error) return notify(false, error);
+  const { room } = authorize(); // again, since rights can be taken away during the lookup
 
   // Checked after the lookup, so two people adding the same playlist at once still get one of each
   const queued = new Set(room.getAudioSources().map((source) => getYouTubeId(source.url)));

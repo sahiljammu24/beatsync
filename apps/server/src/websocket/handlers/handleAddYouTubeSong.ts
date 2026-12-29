@@ -14,7 +14,6 @@ export const handleAddYouTubeSong: HandlerFunction<ExtractWSRequestFrom["ADD_YOU
   server,
 }) => {
   if (IS_DEMO_MODE) return;
-  const { room, canMutate } = getCanMutate(ws);
   const fail = (error: string) => sendUnicast({ ws, message: { type: "YOUTUBE_NOTICE", ok: false, message: error } });
 
   let title: string;
@@ -37,7 +36,8 @@ export const handleAddYouTubeSong: HandlerFunction<ExtractWSRequestFrom["ADD_YOU
     return fail("Couldn't reach YouTube. Try again.");
   }
 
-  // Checked after the lookup, so two people adding the same song at once still get one
+  // Both are checked after the lookup: rights can be taken away meanwhile, and two people can add the same song at once
+  const { room, canMutate } = getCanMutate(ws);
   const isQueued = room.getAudioSources().some((source) => getYouTubeId(source.url) === videoId);
   if (isQueued) return fail("This song is already in the queue.");
 

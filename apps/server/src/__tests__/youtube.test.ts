@@ -74,6 +74,24 @@ describe("YouTube songs", () => {
     expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toContain("secret-token");
   });
 
+  it("adds nothing for an admin who loses their rights during the lookup", async () => {
+    const { room, admin, add } = setup(200);
+    const video = { id: VIDEO_ID, snippet: { title: "Song", channelTitle: "Artist" }, status: { embeddable: true } };
+    spyOn(globalThis, "fetch").mockImplementation(((address: string) => {
+      room.setAdmin({ targetClientId: "admin", isAdmin: false });
+      const items = address.includes("/videos") ? [video] : [{ contentDetails: { videoId: VIDEO_ID } }];
+      return Promise.resolve(Response.json({ title: "Song", author_name: "Artist", items }));
+    }) as unknown as typeof fetch);
+
+    const playlist = JSON.stringify({ type: "ADD_YOUTUBE_PLAYLIST", playlistId: "PL1", accessToken: "token" });
+    await handleMessage(admin, playlist, createMockServer());
+    expect(room.getAudioSources()).toEqual([]);
+
+    room.setAdmin({ targetClientId: "admin", isAdmin: true });
+    expect(await add(admin)).toEqual([]);
+    expect(room.getFullChatHistory()).toHaveLength(1); // asked for in the chat instead
+  });
+
   it("lets a guest ask to play a queued song, once a minute", async () => {
     const { room, admin, guest, add } = setup(200);
     const ask = (songUrl: string) =>
