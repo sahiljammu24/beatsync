@@ -79,6 +79,11 @@ export const handleOpen = (ws: ServerWebSocket<WSData>, server: BunServer) => {
     },
   });
 
+  sendToClient({
+    ws,
+    message: { type: "ROOM_EVENT", event: { type: "LIVE_AUDIO", clientId: room.getLiveStreamerId() } },
+  });
+
   sendUnicast({
     ws,
     message: {
@@ -161,12 +166,31 @@ export const handleOpen = (ws: ServerWebSocket<WSData>, server: BunServer) => {
   }
 };
 
+// About four times the size the client sends
+const MAX_LIVE_FRAME_BYTES = 64 * 1024;
+
+/** Binary frames are live sound. Pass them on only from the admin who is sharing. */
+const relayLiveAudio = (ws: ServerWebSocket<WSData>, frame: Buffer, server: BunServer): void => {
+  const { roomId, clientId } = ws.data;
+  const room = globalManager.getRoom(roomId);
+  room?.markClientSeen(clientId);
+
+  if (frame.byteLength > MAX_LIVE_FRAME_BYTES) return;
+  if (room?.getLiveStreamerId() !== clientId || !room.getClient(clientId)?.isAdmin) return;
+  server.publish(roomId, frame);
+};
+
 export const handleMessage = async (ws: ServerWebSocket<WSData>, message: string | Buffer, server: BunServer) => {
   const t1 = epochNow(); // Always capture immediately on receive
   const { roomId, username } = ws.data;
 
+  if (typeof message !== "string") {
+    relayLiveAudio(ws, message, server);
+    return;
+  }
+
   try {
-    const parsedData: unknown = JSON.parse(message.toString());
+    const parsedData: unknown = JSON.parse(message);
 
     // Any inbound message proves the connection is alive. Record liveness once,
     // here at the single entry point for client messages — this covers the NTP
@@ -210,7 +234,8 @@ export const handleMessage = async (ws: ServerWebSocket<WSData>, message: string
     }
 
     const parsedMessage = WSRequestSchema.parse(parsedData);
-    console.log(`[Room: ${roomId}] | User: ${username} | Message: ${JSON.stringify(parsedMessage)}`);
+    const loggable = JSON.stringify(parsedMessage, (key, value: unknown) => (key === "accessToken" ? "hidden" : value));
+    console.log(`[Room: ${roomId}] | User: ${username} | Message: ${loggable}`);
 
     // Delegate to type-safe dispatcher
     await dispatchMessage({ ws, message: parsedMessage, server });
@@ -228,7 +253,7 @@ export const handleClose = (ws: ServerWebSocket<WSData>, server: BunServer) => {
     const room = globalManager.getRoom(roomId);
 
     if (room) {
-      room.removeClient(clientId);
+      room.removeClient(clientId, ws);
 
       // Schedule cleanup for rooms with no active connections
       if (!room.hasActiveConnections()) {

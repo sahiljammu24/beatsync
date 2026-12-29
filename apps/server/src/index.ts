@@ -5,18 +5,22 @@ import { handleGetDefaultAudio } from "@/routes/default";
 import { handleServeAudio } from "@/routes/demoAudio";
 import { handleDiscover } from "@/routes/discover";
 import { handleHealth } from "@/routes/health";
+import { handleMatchSongs } from "@/routes/matchSongs";
 import { handleRoot } from "@/routes/root";
 import { handleStats } from "@/routes/stats";
 import { handleGetPresignedURL, handleUploadComplete } from "@/routes/upload";
 import { handleWebSocketUpgrade } from "@/routes/websocket";
 import { handleClose, handleMessage, handleOpen } from "@/routes/websocketHandlers";
-import { corsHeaders, errorResponse } from "@/utils/responses";
+import { corsHeaders, errorResponse, jsonResponse } from "@/utils/responses";
 import type { WSData } from "@/utils/websocket";
+
+// Online, nobody may look up which rooms exist or who is in them
+const HIDE_ROOMS = process.env.NODE_ENV === "production";
 
 // Bun.serve with WebSocket support
 const server = Bun.serve<WSData>({
   hostname: "0.0.0.0",
-  port: 8080,
+  port: Number(process.env.PORT) || 8080, // hosts such as Render choose the port
   async fetch(req, server) {
     const start = performance.now();
     const url = new URL(req.url);
@@ -57,8 +61,16 @@ const server = Bun.serve<WSData>({
             }
             break;
 
+          case "/match-songs":
+            if (IS_DEMO_MODE) {
+              response = errorResponse("Playlist import disabled in demo mode", 403);
+            } else {
+              response = await handleMatchSongs(req);
+            }
+            break;
+
           case "/stats":
-            response = await handleStats();
+            response = HIDE_ROOMS ? errorResponse("Not found", 404) : await handleStats();
             break;
 
           case "/default":
@@ -70,7 +82,7 @@ const server = Bun.serve<WSData>({
             break;
 
           case "/discover":
-            response = handleDiscover(req);
+            response = HIDE_ROOMS ? jsonResponse([]) : handleDiscover(req);
             break;
 
           case "/health":

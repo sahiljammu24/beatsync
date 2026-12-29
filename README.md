@@ -34,6 +34,36 @@ bun install          # installs once for all workspaces
 bun dev              # starts both client (:3000) and server (:8080)
 ```
 
+"Import playlist" takes a pasted song list or an exported CSV and looks for the same songs on [Audius](https://audius.co), or on `PROVIDER_URL` if set.
+
+The search box searches YouTube. Pasting a YouTube or YouTube Music song link works without setup. To search by name or paste a playlist link (first 200 songs, public or unlisted), enable "YouTube Data API v3" in the [Google Cloud console](https://console.cloud.google.com/apis/library), create an API key, and put it in `apps/server/.env` as `YOUTUBE_API_KEY=`. A free key allows about 100 searches a day. People who can't add songs can still search: their pick appears in the chat as a request that an admin can add. Choosing a song already in the queue asks an admin to play it.
+
+Admins can also sign in with Google to add their own playlists, private ones included. This is off until you set it up in the same Google Cloud project: create an OAuth client ID of type "Web application", add the website's address (and `http://localhost:3000` for development) under "Authorized JavaScript origins", and build the website with `NEXT_PUBLIC_GOOGLE_CLIENT_ID=` set to it. Origins must be `https` or localhost. The client ID isn't a secret; the client secret isn't used. Until Google verifies the app, only the test users you list can sign in without limits or warnings.
+
+Uploads need S3-compatible storage. To keep them in a local folder during development, put this in `apps/server/.env` and run `bun run dev:storage` from `apps/server` before starting the server:
+
+```sh
+S3_BUCKET_NAME=beatsync-local
+S3_PUBLIC_URL=http://127.0.0.1:9000
+S3_ENDPOINT=http://127.0.0.1:9000
+S3_ACCESS_KEY_ID=local
+S3_SECRET_ACCESS_KEY=local
+```
+
+### Going online
+
+The website runs on [Vercel](https://vercel.com). The server keeps rooms in memory and holds connections open, so it needs a host that runs one copy all the time, such as [Render](https://render.com). Set up the server first, because the website needs its address.
+
+1. **Server:** create a web service from this repository's `Dockerfile`, with exactly one instance. Add `YOUTUBE_API_KEY`. For uploads and room backups, also add the five `S3_` values from above with your real storage, and allow `GET` and `PUT` from your website's address in the storage's CORS settings.
+2. **Website:** import the repository in Vercel, set the root directory to `apps/client`, and add these before the first build:
+
+```sh
+NEXT_PUBLIC_API_URL=https://your-server-address
+NEXT_PUBLIC_WS_URL=wss://your-server-address/ws
+```
+
+Online, the server doesn't tell visitors which rooms exist or who is in them.
+
 | Directory         | Purpose                                                        |
 | ----------------- | -------------------------------------------------------------- |
 | `apps/server`     | Bun HTTP + WebSocket server                                    |

@@ -24,6 +24,8 @@ export const LOW_PASS_CONSTANTS = {
   MAX_FREQ: 20000,
 } as const;
 
+export const MAX_USERNAME_LENGTH = 30;
+
 export const CHAT_CONSTANTS = {
   MAX_MESSAGE_LENGTH: 20_000,
 } as const;

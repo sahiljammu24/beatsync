@@ -4,12 +4,17 @@ import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
 import { useCanMutate, useGlobalStore } from "@/store/global";
 import { sendWSRequest } from "@/utils/ws";
-import { ClientActionEnum } from "@beatsync/shared";
-import { ArrowDown, Search as SearchIcon, X, ZapIcon } from "lucide-react";
+import { ClientActionEnum, getYouTubeId, getYouTubePlaylistId } from "@beatsync/shared";
+import { ArrowDown, Search as SearchIcon, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import * as React from "react";
 import { useForm } from "react-hook-form";
-import { SearchResults } from "./SearchResults";
+import { toast } from "sonner";
+import { MyPlaylists } from "./MyPlaylists";
+import { PlaylistImport } from "./PlaylistImport";
+import { YouTubeResults } from "./YouTubeResults";
+
+const IS_APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
 
 interface SearchForm {
   query: string;
@@ -22,11 +27,8 @@ export function InlineSearch() {
   const isMobile = useIsMobile();
   const blurTimeoutRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
   const canMutate = useCanMutate();
+  const isAdmin = useGlobalStore((state) => state.currentUser?.isAdmin);
   const socket = useGlobalStore((state) => state.socket);
-  const setIsSearching = useGlobalStore((state) => state.setIsSearching);
-  const setSearchQuery = useGlobalStore((state) => state.setSearchQuery);
-  const setSearchOffset = useGlobalStore((state) => state.setSearchOffset);
-  const setHasMoreResults = useGlobalStore((state) => state.setHasMoreResults);
   const searchResults = useGlobalStore((state) => state.searchResults);
   const isSearching = useGlobalStore((state) => state.isSearching);
   const activeStreamJobs = useGlobalStore((state) => state.activeStreamJobs);
@@ -59,13 +61,9 @@ export function InlineSearch() {
         return;
       }
 
-      // ⌘K to toggle focus (only when user can mutate)
+      // ⌘K to toggle focus
       if (e.key === "k" && (e.metaKey || e.ctrlKey)) {
         e.preventDefault();
-
-        if (!canMutate) {
-          return;
-        }
 
         if (isFocused) {
           // Blur the currently focused element and hide results
@@ -80,7 +78,7 @@ export function InlineSearch() {
 
     document.addEventListener("keydown", handleKeyDown);
     return () => document.removeEventListener("keydown", handleKeyDown);
-  }, [setFocus, isFocused, canMutate, showResults]);
+  }, [setFocus, isFocused, showResults]);
 
   // Dismiss search results when input becomes empty
   React.useEffect(() => {
@@ -90,10 +88,6 @@ export function InlineSearch() {
   }, [watchedQuery]);
 
   const onSubmit = (data: SearchForm) => {
-    if (!canMutate) {
-      return;
-    }
-
     if (!socket) {
       console.error("WebSocket not connected");
       return;
@@ -101,13 +95,30 @@ export function InlineSearch() {
 
     if (!data.query || !data.query.trim()) return;
 
+    const playlistId = getYouTubePlaylistId(data.query);
+    if (playlistId) {
+      if (!canMutate) {
+        toast.error("Only admins can add playlists. You can ask for one song at a time.");
+        return;
+      }
+      sendWSRequest({ ws: socket, request: { type: ClientActionEnum.enum.ADD_YOUTUBE_PLAYLIST, playlistId } });
+      handleTrackSelection();
+      return;
+    }
+    const videoId = getYouTubeId(data.query);
+    if (videoId === "") {
+      toast.error("That link isn't a song or a playlist. Copy the link of one on YouTube.");
+      return;
+    }
+    if (videoId) {
+      sendWSRequest({ ws: socket, request: { type: ClientActionEnum.enum.ADD_YOUTUBE_SONG, videoId } });
+      handleTrackSelection();
+      return;
+    }
+
     console.log("Sending search request", data.query);
 
-    // Reset pagination state for new search and set loading state
-    setSearchOffset(0);
-    setHasMoreResults(false);
-    setIsSearching(true);
-    setSearchQuery(data.query);
+    useGlobalStore.setState({ isSearching: true });
     setShowResults(true);
 
     sendWSRequest({
@@ -134,7 +145,6 @@ export function InlineSearch() {
   };
 
   const handleFocus = () => {
-    if (!canMutate) return;
     setIsFocused(true);
   };
 
@@ -197,7 +207,7 @@ export function InlineSearch() {
                         stroke="currentColor"
                         strokeWidth="8"
                         strokeLinecap="round"
-                        className="text-green-500"
+                        className="text-primary-400"
                         strokeDasharray={2 * Math.PI * 35 * 0.25}
                         animate={{
                           rotate: [0, 360],
@@ -213,7 +223,7 @@ export function InlineSearch() {
                       />
                     </svg>
                   </div>
-                  <span className="text-xs font-mono text-green-400 font-medium">{activeStreamJobs}</span>
+                  <span className="text-xs tabular-nums text-primary-400 font-medium">{activeStreamJobs}</span>
                 </motion.div>
               ) : showCheckmark ? (
                 <motion.div
@@ -224,7 +234,7 @@ export function InlineSearch() {
                   transition={{ duration: 0.2, ease: "easeOut" }}
                   className="w-5 h-5 flex items-center justify-center"
                 >
-                  <ArrowDown className="w-full h-full text-green-500" />
+                  <ArrowDown className="w-full h-full text-primary-400" />
                 </motion.div>
               ) : (
                 <motion.div
@@ -235,12 +245,7 @@ export function InlineSearch() {
                   transition={{ duration: 0.2, ease: "easeOut" }}
                   className="w-5 h-5 flex items-center justify-center"
                 >
-                  <SearchIcon
-                    className={cn(
-                      "w-full h-full transition-colors duration-200",
-                      canMutate ? "text-neutral-400 group-focus-within:text-white/80" : "text-neutral-600"
-                    )}
-                  />
+                  <SearchIcon className="w-full h-full text-neutral-400 transition-colors duration-200 group-focus-within:text-white/80" />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -248,19 +253,17 @@ export function InlineSearch() {
           <input
             {...register("query")}
             type="text"
-            placeholder={canMutate ? "What do you want to play?" : "Search requires admin permissions"}
+            aria-label="Search for music"
+            placeholder={canMutate ? "Search YouTube, or paste a link" : "Search YouTube to ask for a song"}
             onFocus={handleFocus}
             onBlur={() => setIsFocused(false)}
-            disabled={!canMutate}
             className={cn(
-              "w-full h-10 pr-24 sm:pr-20 border border-neutral-600/30 rounded-lg text-base sm:text-sm font-normal transition-all duration-200 focus:outline-none truncate",
+              "w-full h-10 pr-4 sm:pr-20 border border-neutral-600/30 rounded-lg text-base sm:text-sm font-normal transition-all duration-200 focus:outline-none truncate",
               activeStreamJobs > 0 ? "pl-14" : "pl-10",
-              canMutate
-                ? "bg-white/10 hover:bg-white/15 focus:bg-white/15 focus:ring-2 focus:ring-white/80 text-white placeholder:text-neutral-400"
-                : "bg-neutral-800/50 text-neutral-500 placeholder:text-neutral-600 cursor-not-allowed"
+              "bg-white/10 hover:bg-white/15 focus:bg-white/15 focus:ring-2 focus:ring-white/80 text-white placeholder:text-neutral-400"
             )}
           />
-          <div className="absolute right-1 top-1/2 transform -translate-y-1/2 pointer-events-none w-12 flex items-center justify-center">
+          <div className="absolute right-2 top-1/2 transform -translate-y-1/2 pointer-events-none flex items-center justify-center">
             <AnimatePresence mode="wait">
               {showCheckmark ? (
                 <motion.div
@@ -271,7 +274,7 @@ export function InlineSearch() {
                   transition={{ duration: 0.2, ease: "easeOut" }}
                   className="flex items-center justify-center"
                 >
-                  <ArrowDown className="w-5 h-5 text-green-500" />
+                  <ArrowDown className="w-5 h-5 text-primary-400" />
                 </motion.div>
               ) : (
                 <motion.div
@@ -282,13 +285,8 @@ export function InlineSearch() {
                   transition={{ duration: 0.2, ease: "easeOut" }}
                   className="flex items-center justify-center"
                 >
-                  <kbd
-                    className={cn(
-                      "inline-flex h-6 items-center gap-0.5 rounded border border-neutral-600/50 bg-neutral-700/50 px-2 font-mono text-xs font-medium transition-colors duration-200",
-                      canMutate ? "text-neutral-400" : "text-neutral-600 opacity-50"
-                    )}
-                  >
-                    <span className="text-xs">⌘</span>K
+                  <kbd className="hidden sm:inline-flex h-6 items-center gap-0.5 rounded border border-neutral-600/50 bg-neutral-700/50 px-2 tabular-nums text-xs font-medium text-neutral-400">
+                    {IS_APPLE ? "⌘K" : "Ctrl K"}
                   </kbd>
                 </motion.div>
               )}
@@ -297,15 +295,23 @@ export function InlineSearch() {
         </div>
       </form>
 
-      {/* Beta Disclaimer */}
-      <div className="mt-2 flex items-center gap-1 text-[10px] font-mono text-neutral-500 ml-0.5">
-        <ZapIcon className="size-3 text-neutral-400 stroke-1" />
-        <span>[EXPERIMENTAL FREE BETA]</span>
-      </div>
+      {!canMutate ? (
+        <p className="mt-2 text-xs text-neutral-400">
+          Your request goes to the chat, where an admin can add it to the queue.
+        </p>
+      ) : (
+        <div className="mt-2 flex items-start justify-between gap-4 text-xs text-neutral-400">
+          <p>Song and playlist links work, from YouTube or YouTube Music.</p>
+          <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:gap-4">
+            {isAdmin && <MyPlaylists />}
+            <PlaylistImport />
+          </div>
+        </div>
+      )}
 
       {/* Search Results Dropdown */}
       <AnimatePresence>
-        {showResults && canMutate && (
+        {showResults && (
           <motion.div
             initial={{ opacity: 0, y: -10 }}
             animate={{ opacity: 1, y: 0 }}
@@ -333,13 +339,12 @@ export function InlineSearch() {
                 isMobile ? "max-h-[70vh]" : "max-h-[60vh]"
               )}
             >
-              {isSearching || searchResults ? (
-                <SearchResults className="p-2" onTrackSelect={handleTrackSelection} />
+              {isSearching ? (
+                <p role="status" className="p-6 text-center text-sm text-neutral-300">
+                  Searching YouTube...
+                </p>
               ) : (
-                <div className="p-8 text-center">
-                  <h3 className="text-lg font-medium text-white mb-2">Start typing to search</h3>
-                  <p className="text-neutral-400 text-sm">Find songs, artists, and albums</p>
-                </div>
+                searchResults && <YouTubeResults results={searchResults} onSelect={handleTrackSelection} />
               )}
             </div>
           </motion.div>

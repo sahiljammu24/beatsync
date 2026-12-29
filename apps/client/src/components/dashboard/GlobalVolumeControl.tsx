@@ -125,26 +125,41 @@ export const GlobalVolumeControl = ({ className, isMobile = false }: GlobalVolum
     [canMutate, sendGlobalVolumeUpdate]
   );
 
+  const toggleMute = () => {
+    if (!canMutate) return;
+    const newVolume = displayVolume > 0 ? 0 : 0.5;
+    setDisplayVolume(newVolume);
+    currentVolumeRef.current = newVolume;
+    targetVolumeRef.current = newVolume;
+    sendGlobalVolumeUpdate(newVolume);
+  };
+
   // Mobile layout (vertical, like PlaybackPermissions)
   if (isMobile) {
     return (
       <div className={cn("", className)}>
         <div className="flex items-center justify-between px-4 pt-3">
-          <h2 className="text-xs font-medium uppercase tracking-wider text-neutral-500 flex items-center gap-2">
+          <h2 className="text-sm font-medium text-neutral-300 flex items-center gap-2">
             <Volume2 className="h-3.5 w-3.5" />
-            <span>Global Volume</span>
+            <span>Volume for everyone</span>
           </h2>
         </div>
 
         <div className="px-4 pb-3">
           <div className="flex items-center gap-3 mt-2.5">
             <button
-              className={cn("text-neutral-400 transition-colors", canMutate ? "hover:text-white" : "opacity-50")}
+              className={cn(
+                "-m-2 p-2 text-neutral-400 transition-colors",
+                canMutate ? "hover:text-white" : "opacity-50"
+              )}
               disabled={!canMutate}
+              onClick={toggleMute}
+              aria-label={displayVolume > 0 ? "Mute" : "Unmute"}
             >
               {volumeIcon}
             </button>
             <Slider
+              aria-label="Volume for everyone"
               value={[displayVolume * 100]}
               min={0}
               max={100}
@@ -169,23 +184,18 @@ export const GlobalVolumeControl = ({ className, isMobile = false }: GlobalVolum
       animate={{ opacity: 1 }}
       transition={{ delay: 0.2 }}
     >
+      <span className="text-xs text-neutral-400">Room volume</span>
       <button
-        className={cn("text-neutral-400 transition-colors", canMutate ? "hover:text-white" : "opacity-50")}
+        className={cn("p-1 text-neutral-400 transition-colors", canMutate ? "hover:text-white" : "opacity-50")}
         disabled={!canMutate}
-        onClick={() => {
-          if (!canMutate) return;
-          // Toggle mute
-          const newVolume = displayVolume > 0 ? 0 : 0.5;
-          setDisplayVolume(newVolume);
-          currentVolumeRef.current = newVolume;
-          targetVolumeRef.current = newVolume;
-          sendGlobalVolumeUpdate(newVolume);
-        }}
+        onClick={toggleMute}
+        aria-label={displayVolume > 0 ? "Mute" : "Unmute"}
       >
         {volumeIcon}
       </button>
       <div className="w-24 flex items-center">
         <Slider
+          aria-label="Volume for everyone"
           value={[displayVolume * 100]}
           min={0}
           max={100}

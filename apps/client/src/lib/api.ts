@@ -3,12 +3,14 @@ import {
   GetActiveRoomsType,
   GetDefaultAudioType,
   GetUploadUrlType,
+  MatchSongsResponseType,
+  SongType,
   UploadCompleteResponseType,
   UploadCompleteType,
   UploadUrlResponseType,
 } from "@beatsync/shared";
 import axios from "axios";
-import { getApiUrl } from "./urls";
+import { getApiUrl, toReachableUrl } from "./urls";
 
 const baseAxios = axios.create({
   get baseURL() {
@@ -33,7 +35,7 @@ export const uploadAudioFile = async (data: { file: File; roomId: string }) => {
     const { uploadUrl, publicUrl } = presignedURLResponse.data;
 
     // Step 2: Upload directly to R2 using presigned URL
-    const uploadResponse = await fetch(uploadUrl, {
+    const uploadResponse = await fetch(toReachableUrl(uploadUrl), {
       method: "PUT",
       body: data.file,
       headers: {
@@ -60,11 +62,15 @@ export const uploadAudioFile = async (data: { file: File; roomId: string }) => {
     };
   } catch (error) {
     if (axios.isAxiosError(error)) {
-      throw new Error(error.response?.data?.message || "Failed to upload audio file");
+      // The server sends errors as plain text
+      throw new Error((error.response?.data as string | undefined) || "Failed to upload audio file");
     }
     throw error;
   }
 };
+
+export const matchSongs = async (songs: SongType[]) =>
+  (await baseAxios.post<MatchSongsResponseType>("/match-songs", { songs })).data;
 
 export const fetchAudio = async (url: string) => {
   try {

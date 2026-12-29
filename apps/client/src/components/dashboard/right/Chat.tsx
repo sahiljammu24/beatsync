@@ -5,11 +5,14 @@ import { useStateTransition } from "@/hooks/useStateTransition";
 import { countryCodeEmoji } from "@/lib/country/countryCode";
 import { cn } from "@/lib/utils";
 import { useChatStore } from "@/store/chat";
-import { useGlobalStore } from "@/store/global";
+import { useCanMutate, useGlobalStore } from "@/store/global";
+import { sendWSRequest } from "@/utils/ws";
 import { formatChatTimestamp } from "@/utils/time";
-import { ChevronDown, MessageCircle } from "lucide-react";
+import { ArrowUp, ChevronDown, MessageCircle } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ClientActionEnum, getYouTubeId } from "@beatsync/shared";
+import { SongRequest } from "./SongRequest";
 
 // Constants
 const MESSAGE_GROUP_TIME_WINDOW_MS = 1 * 60 * 1000; // 1 minute
@@ -27,8 +30,11 @@ export const Chat = () => {
   const [messageCountSnapshot, setMessageCountSnapshot] = useState(0);
 
   const currentMessages = useChatStore((state) => state.messages);
+  const canMutate = useCanMutate();
+  const socket = useGlobalStore((state) => state.socket);
   const sendChatMessage = useGlobalStore((state) => state.sendChatMessage);
   const currentUser = useGlobalStore((state) => state.currentUser);
+  const connectedClients = useGlobalStore((state) => state.connectedClients);
 
   // Calculate new messages since user started scrolling
   const newMessageCount = isUserScrolling ? currentMessages.length - messageCountSnapshot : 0;
@@ -118,7 +124,13 @@ export const Chat = () => {
 
   const handleSend = () => {
     if (message.trim() && !isComposing) {
-      sendChatMessage(message.trim());
+      // A song link from someone who can't add songs is a request for it
+      const videoId = canMutate ? null : getYouTubeId(message);
+      if (videoId && socket) {
+        sendWSRequest({ ws: socket, request: { type: ClientActionEnum.enum.ADD_YOUTUBE_SONG, videoId } });
+      } else {
+        sendChatMessage(message.trim());
+      }
       setMessage("");
       scrollToBottom("auto");
     }
@@ -133,7 +145,8 @@ export const Chat = () => {
 
   const getUserName = (clientId: string, username: string) => {
     if (clientId === currentUser?.clientId) return "You";
-    return username;
+    // Their name now, so older messages follow a rename
+    return connectedClients.find((client) => client.clientId === clientId)?.username ?? username;
   };
 
   // Group messages by time proximity (within 3 minutes) and sender
@@ -179,7 +192,10 @@ export const Chat = () => {
               >
                 <MessageCircle className="w-12 h-12 text-neutral-700 mb-3" />
                 <h3 className="text-neutral-400 text-sm font-medium mb-1">No messages yet</h3>
-                <p className="text-neutral-600 text-xs">Start the conversation</p>
+                <p className="text-neutral-500 text-xs text-center">
+                  Everyone in the room can see what you write.
+                  {!canMutate && " Paste a YouTube link to ask for a song."}
+                </p>
               </motion.div>
             )}
           </AnimatePresence>
@@ -201,9 +217,7 @@ export const Chat = () => {
                   {/* Time divider */}
                   {showTimestamp && (
                     <div className="flex items-center justify-center py-1">
-                      <span className="text-[10px] text-neutral-500 font-medium">
-                        {formatChatTimestamp(group[0].timestamp)}
-                      </span>
+                      <span className="text-xs text-neutral-500">{formatChatTimestamp(group[0].timestamp)}</span>
                     </div>
                   )}
 
@@ -211,7 +225,7 @@ export const Chat = () => {
                   <div className={cn("flex flex-col min-w-0 w-full", isOwnMessage ? "items-end" : "items-start")}>
                     {/* Sender name (only for others' messages and first message in group) */}
                     {!isOwnMessage && (
-                      <span className="text-[10px] text-neutral-500 ml-1 mb-0.5">
+                      <span className="text-xs text-neutral-400 ml-1 mb-0.5">
                         {(() => {
                           const username = getUserName(group[0].clientId, group[0].username);
                           const countryCode = group[0].countryCode;
@@ -250,7 +264,7 @@ export const Chat = () => {
                                 msg.isCreator
                                   ? "bg-sky-700 text-white"
                                   : isOwnMessage
-                                    ? "bg-green-700 text-white"
+                                    ? "bg-neutral-600 text-white"
                                     : "bg-neutral-800 text-neutral-200",
                                 // Corner rounding for message bubbles
                                 isSingle
@@ -275,7 +289,11 @@ export const Chat = () => {
                               }}
                               layout
                             >
-                              <p className="whitespace-pre-wrap wrap-anywhere">{msg.text}</p>
+                              {msg.videoId || msg.songUrl ? (
+                                <SongRequest message={msg} />
+                              ) : (
+                                <p className="whitespace-pre-wrap wrap-anywhere">{msg.text}</p>
+                              )}
                             </motion.div>
                           );
                         })}
@@ -302,7 +320,7 @@ export const Chat = () => {
               damping: 30,
             }}
             onClick={() => scrollToBottom()}
-            className="absolute left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-3 py-1.5 bg-green-800 hover:bg-green-700 text-white text-xs font-medium rounded-full shadow-lg shadow-green-900/40 transition-colors duration-500"
+            className="absolute left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-3 py-1.5 bg-primary-400 hover:bg-primary-300 text-neutral-950 text-xs font-medium rounded-full shadow-lg shadow-black/30 transition-colors duration-500"
             style={{ bottom: `${inputAreaHeight + 16}px` }}
           >
             <ChevronDown className="w-3 h-3" />
@@ -326,17 +344,27 @@ export const Chat = () => {
               onCompositionStart={() => setIsComposing(true)}
               onCompositionEnd={() => setIsComposing(false)}
               placeholder="Message"
+              aria-label="Message"
               className={cn(
                 "w-full resize-none rounded-2xl bg-neutral-800/50 px-4 py-2 text-base sm:text-sm",
                 "placeholder:text-neutral-500 text-neutral-100",
                 "border border-neutral-700/50",
-                "focus:outline-none",
+                "block focus:outline-none focus:border-neutral-500",
                 "field-sizing-content max-h-[120px] overflow-auto",
                 "scrollbar-thin scrollbar-thumb-neutral-700 scrollbar-track-transparent"
               )}
               rows={1}
             />
           </div>
+          <button
+            type="button"
+            onClick={handleSend}
+            disabled={!message.trim()}
+            aria-label="Send message"
+            className="flex size-10 shrink-0 cursor-pointer items-center justify-center rounded-full bg-primary text-primary-foreground transition-colors disabled:cursor-default disabled:bg-neutral-800 disabled:text-neutral-500"
+          >
+            <ArrowUp className="size-4" />
+          </button>
         </div>
       </div>
     </div>

@@ -34,14 +34,14 @@ function Slider({
       <SliderPrimitive.Track
         data-slot="slider-track"
         className={cn(
-          "bg-neutral-500 relative grow rounded-full data-[orientation=horizontal]:h-1 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5",
+          "bg-neutral-600 relative grow rounded-full data-[orientation=horizontal]:h-1 data-[orientation=horizontal]:w-full data-[orientation=vertical]:h-full data-[orientation=vertical]:w-1.5",
           "before:absolute before:content-[''] before:inset-y-[-8px] before:left-0 before:right-0 cursor-pointer"
         )}
       >
         <SliderPrimitive.Range
           data-slot="slider-range"
           className={cn(
-            "bg-white absolute rounded-full data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full group-hover:bg-primary-500"
+            "bg-primary-400 absolute rounded-full data-[orientation=horizontal]:h-full data-[orientation=vertical]:w-full"
           )}
         />
       </SliderPrimitive.Track>
@@ -49,7 +49,8 @@ function Slider({
         <SliderPrimitive.Thumb
           data-slot="slider-thumb"
           key={index}
-          className="cursor-pointer border-white bg-white block size-3 shrink-0 rounded-full border shadow-sm transition-colors opacity-0 group-hover:opacity-100 focus:outline-none focus-visible:outline-none focus:ring-0 focus-visible:ring-0"
+          aria-label={props["aria-label"]}
+          className="block h-4 w-1 shrink-0 cursor-pointer rounded-full bg-white focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
         />
       ))}
     </SliderPrimitive.Root>

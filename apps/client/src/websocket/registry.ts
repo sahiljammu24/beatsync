@@ -1,9 +1,11 @@
+import { handleLiveAudioChange, stopSharing } from "@/lib/liveAudio";
 import { useChatStore } from "@/store/chat";
 import { useGlobalStore } from "@/store/global";
 import { getProbeStats, handleNTPResponse } from "@/utils/ntp";
 import { sendWSRequest } from "@/utils/ws";
 import { ClientActionEnum, ServerActionEnum, type ExtractWSResponseFrom } from "@beatsync/shared";
 import type { WebsocketResponseRegistry } from "@/websocket/types";
+import { toast } from "sonner";
 
 type RoomEvent = ExtractWSResponseFrom["ROOM_EVENT"]["event"];
 type ScheduledAction = ExtractWSResponseFrom["SCHEDULED_ACTION"]["scheduledAction"];
@@ -26,6 +28,9 @@ const ROOM_EVENT_REGISTRY: {
   LOAD_AUDIO_SOURCE: (event) => {
     useGlobalStore.getState().handleLoadAudioSource(event);
   },
+  LIVE_AUDIO: (event) => {
+    handleLiveAudioChange(event.clientId);
+  },
 };
 
 const SCHEDULED_ACTION_REGISTRY: {
@@ -35,6 +40,7 @@ const SCHEDULED_ACTION_REGISTRY: {
   }) => void;
 } = {
   PLAY: ({ action, serverTimeToExecute }) => {
+    stopSharing(); // a song from the queue replaces live sound
     useGlobalStore.getState().schedulePlay({
       trackTimeSeconds: action.trackTimeSeconds,
       targetServerTime: serverTimeToExecute,
@@ -121,30 +127,16 @@ export const WS_RESPONSE_REGISTRY: WebsocketResponseRegistry = {
 
   [ServerActionEnum.enum.SEARCH_RESPONSE]: {
     handle: ({ response }) => {
-      console.log("Received search response:", response);
-      const { setSearchResults, setIsSearching, setIsLoadingMoreResults, setHasMoreResults, isLoadingMoreResults } =
-        useGlobalStore.getState();
-
-      // Determine if this is pagination or new search
-      const isAppending = isLoadingMoreResults;
-
-      // Update search results (append if pagination, replace if new search)
-      setSearchResults(response.response, isAppending);
-
-      // Update loading states
-      setIsSearching(false);
-      setIsLoadingMoreResults(false);
-
-      // Update hasMoreResults based on response
-      if (response.response.type === "success") {
-        const { total, items, offset } = response.response.response.data.tracks;
-        const hasMore = offset + items.length < total;
-        setHasMoreResults(hasMore);
-      } else {
-        setHasMoreResults(false);
-      }
+      useGlobalStore.setState({ searchResults: response.response, isSearching: false });
     },
-    description: "Music search results",
+    description: "YouTube search results",
+  },
+
+  [ServerActionEnum.enum.YOUTUBE_NOTICE]: {
+    handle: ({ response }) => {
+      (response.ok ? toast.success : toast.error)(response.message);
+    },
+    description: "How adding from YouTube went",
   },
 
   [ServerActionEnum.enum.STREAM_JOB_UPDATE]: {

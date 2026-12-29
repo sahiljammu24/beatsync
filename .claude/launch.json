@@ -1,0 +1,23 @@
+{
+  "version": "0.0.1",
+  "configurations": [
+    {
+      "name": "storage",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["run", "--cwd", "apps/server", "dev:storage"],
+      "port": 9000
+    },
+    {
+      "name": "server",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["run", "--cwd", "apps/server", "dev"],
+      "port": 8080
+    },
+    {
+      "name": "client",
+      "runtimeExecutable": "bun",
+      "runtimeArgs": ["run", "--cwd", "apps/client", "dev", "--port", "3001"],
+      "port": 3001
+    }
+  ]
+}

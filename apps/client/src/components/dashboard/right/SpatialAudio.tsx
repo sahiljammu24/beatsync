@@ -25,11 +25,11 @@ export const SpatialAudio = ({ className }: SpatialAudioProps) => {
           <div>
             <h5 className="text-xs font-medium text-neutral-300 mb-1 flex items-center gap-1.5">
               <Info className="h-3.5 w-3.5 text-neutral-300 flex-shrink-0" />
-              What is this?
+              How it works
             </h5>
             <p className="text-xs leading-relaxed">
               {
-                "This grid simulates a spatial audio environment. Drag the listening source around and hear how the volume changes on each device. Works best in person."
+                "Each dot is a device in the room. Drag the green point and devices closer to it get louder. Works best with everyone in the same place."
               }
             </p>
           </div>

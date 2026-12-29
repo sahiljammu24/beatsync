@@ -1,13 +1,14 @@
 "use client";
 
-import { SOCIAL_LINKS } from "@/constants";
 import { MAX_NTP_MEASUREMENTS, useGlobalStore } from "@/store/global";
+import { useRoomStore } from "@/store/room";
 import { motion } from "motion/react";
+import Link from "next/link";
 import { useEffect, useState } from "react";
 
 export const WS_STATUS_COLORS = {
-  connected: "34,197,94",
-  connecting: "234,179,8",
+  connected: "255,181,69",
+  connecting: "159,182,187",
   closed: "239,68,68",
 } as const;
 
@@ -70,11 +71,9 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
   const isSyncComplete = useGlobalStore((state) => state.isSynced);
   const setIsInitingSystem = useGlobalStore((state) => state.setIsInitingSystem);
   const hasUserStartedSystem = useGlobalStore((state) => state.hasUserStartedSystem);
-  const roundTripEstimate = useGlobalStore((state) => state.roundTripEstimate);
-  const offsetEstimate = useGlobalStore((state) => state.offsetEstimate);
+  const roomId = useRoomStore((state) => state.roomId);
+  const peopleCount = useGlobalStore((state) => state.connectedClients.length);
   const reconnectionInfo = useGlobalStore((state) => state.reconnectionInfo);
-  const audioLoadingCount = useGlobalStore((state) => state.audioSources.filter((s) => s.status === "loading").length);
-  const audioLoadedCount = useGlobalStore((state) => state.audioSources.filter((s) => s.status === "loaded").length);
   const wsReadyState = useGlobalStore((state) => state.socket?.readyState ?? -1);
 
   const [showComplete, setShowComplete] = useState(false);
@@ -85,9 +84,7 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
     return () => clearTimeout(timer);
   }, [isSyncComplete]);
 
-  const probeStats = useGlobalStore((state) => state.probeStats);
-
-  const message = isLoading ? loadingMessage : "Synchronizing time...";
+  const message = isLoading ? loadingMessage : "Matching this device's clock with the room";
   const litPills = isLoading ? 0 : Math.min(PILL_COUNT, Math.floor(measurementCount / MEASUREMENTS_PER_PILL));
 
   // Check if max reconnection attempts have been reached
@@ -99,7 +96,7 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
     return (
       <OuterModal>
         <motion.div
-          className="flex flex-col items-center justify-center p-6 bg-neutral-900 rounded-md border border-neutral-800 shadow-lg"
+          className="flex flex-col items-center justify-center p-6 bg-neutral-900 rounded-2xl border border-neutral-800 shadow-lg"
           initial={{ opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: "easeOut" }}
@@ -136,7 +133,7 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.2 }}
           >
-            Failed to reconnect
+            Couldn&apos;t reconnect
           </motion.h2>
 
           <motion.p
@@ -145,12 +142,12 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.25 }}
           >
-            Unable to establish connection after {reconnectionInfo.maxAttempts} attempts
+            Check that this device is online, then try again.
           </motion.p>
 
-          <motion.a
-            href="/"
-            className="mt-4 px-5 py-2 bg-primary text-primary-foreground rounded-full font-medium text-xs tracking-wide cursor-pointer w-full hover:shadow-lg hover:shadow-zinc-50/50 transition-shadow duration-500 text-center"
+          <motion.button
+            onClick={() => window.location.reload()}
+            className="h-11 px-5 bg-primary text-primary-foreground rounded-full font-medium text-sm cursor-pointer w-full hover:shadow-lg hover:shadow-primary-400/25 transition-shadow duration-500 text-center"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             whileHover={{
@@ -159,8 +156,8 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
             whileTap={{ scale: 0.985 }}
             transition={{ duration: 0.3 }}
           >
-            Go to home
-          </motion.a>
+            Try again
+          </motion.button>
 
           <motion.p
             className="text-neutral-500 mt-4.5 text-center text-xs"
@@ -168,7 +165,9 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.3 }}
           >
-            Please check your connection and try again
+            <Link href="/" className="underline underline-offset-2 hover:text-white">
+              Go to the home screen
+            </Link>
           </motion.p>
         </motion.div>
       </OuterModal>
@@ -180,7 +179,7 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
     return (
       <OuterModal>
         <motion.div
-          className="flex flex-col items-center justify-center p-6 bg-neutral-900 rounded-md border border-neutral-800 shadow-lg"
+          className="flex flex-col items-center justify-center p-6 bg-neutral-900 rounded-2xl border border-neutral-800 shadow-lg"
           initial={{ opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: "easeOut" }}
@@ -250,18 +249,7 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.3 }}
           >
-            {
-              "You might have a spotty connection or a new deployment is in progress. If this issue persists, please report it on the "
-            }
-            <a
-              href={SOCIAL_LINKS.discord}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="text-primary/75 underline"
-            >
-              Discord
-            </a>
-            .
+            Your connection may be unstable, or the server may be restarting. If this keeps happening, refresh the page.
           </motion.p>
         </motion.div>
       </OuterModal>
@@ -276,7 +264,7 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
     return (
       <OuterModal>
         <motion.div
-          className="flex flex-col items-center justify-center p-6 bg-neutral-900 rounded-md border border-neutral-800 shadow-lg"
+          className="flex flex-col items-center justify-center p-6 bg-neutral-900 rounded-2xl border border-neutral-800 shadow-lg"
           initial={{ opacity: 0, y: 5 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.3, ease: "easeOut" }}
@@ -314,7 +302,7 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.2 }}
           >
-            Synchronization Complete
+            Ready to play in sync
           </motion.h2>
 
           <motion.p
@@ -323,11 +311,11 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
             animate={{ opacity: 1 }}
             transition={{ duration: 0.3, delay: 0.25 }}
           >
-            Your device is now synchronized with this room.
+            Room {roomId}, {peopleCount} {peopleCount === 1 ? "person" : "people"} here
           </motion.p>
 
           <motion.button
-            className="mt-4 px-5 py-4 md:py-2 bg-primary text-primary-foreground rounded-full font-medium text-sm md:text-xs tracking-wide cursor-pointer w-full shadow-lg shadow-zinc-50/50 md:shadow-none md:hover:shadow-lg md:hover:shadow-zinc-50/50 transition-shadow duration-500"
+            className="h-12 px-5 bg-primary text-primary-foreground rounded-full font-medium text-base cursor-pointer w-full shadow-lg shadow-primary-400/25 md:shadow-none md:hover:shadow-lg md:hover:shadow-primary-400/25 transition-shadow duration-500"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
             whileHover={{ scale: 1.015 }}
@@ -335,26 +323,8 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
             transition={{ duration: 0.3 }}
             onClick={() => setIsInitingSystem(false)}
           >
-            Start System
+            Start listening
           </motion.button>
-
-          <motion.div
-            className="flex justify-center gap-6 mt-4 text-[11px] text-neutral-600 font-mono"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            transition={{ duration: 0.3, delay: 0.35 }}
-          >
-            <span>
-              RTT <span className="text-neutral-500">{roundTripEstimate.toFixed(0)}ms</span>
-            </span>
-            <span>
-              Offset{" "}
-              <span className="text-neutral-500">
-                {offsetEstimate >= 0 ? "+" : ""}
-                {offsetEstimate.toFixed(1)}ms
-              </span>
-            </span>
-          </motion.div>
         </motion.div>
       </OuterModal>
     );
@@ -363,7 +333,7 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
   return (
     <OuterModal>
       <motion.div
-        className="flex flex-col items-center justify-center p-6 bg-neutral-900 rounded-md border border-neutral-800 shadow-lg"
+        className="flex flex-col items-center justify-center p-6 bg-neutral-900 rounded-2xl border border-neutral-800 shadow-lg"
         initial={{ opacity: 0, y: 5 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.3, ease: "easeOut" }}
@@ -375,7 +345,7 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
           transition={{ duration: 0.3, delay: 0.1 }}
         >
           <WsStatusDot wsReadyState={wsReadyState} />
-          Beatsync calibrating
+          Getting in sync
         </motion.h2>
 
         <motion.p
@@ -396,55 +366,15 @@ export const SyncProgress = ({ isLoading = false, loadingMessage = "Loading..." 
                 key={i}
                 className="h-[3px] flex-1 rounded-full"
                 style={{
-                  backgroundColor: lit ? "#ffffff" : "rgba(255, 255, 255, 0.08)",
+                  backgroundColor: lit ? "var(--color-primary-400)" : "var(--color-neutral-700)",
                   boxShadow: lit
-                    ? "0 0 8px 2px rgba(255, 255, 255, 0.7), 0 0 20px 4px rgba(255, 255, 255, 0.25)"
+                    ? "0 0 8px 1px color-mix(in oklab, var(--color-primary-400) 50%, transparent)"
                     : "none",
                   transition: "box-shadow 0.15s ease-out",
                 }}
               />
             );
           })}
-        </div>
-
-        {/* Debug stats */}
-        <div className="mt-3 w-full font-mono text-[10px] text-neutral-500 leading-relaxed">
-          <div className="flex justify-between">
-            <span>pairs sent</span>
-            <span className="text-neutral-400">{probeStats.totalSent}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>pure / impure</span>
-            <span className="text-neutral-400">
-              {probeStats.pureCount} / {probeStats.impureCount}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span>measurements</span>
-            <span className="text-neutral-400">
-              {measurementCount} / {MAX_NTP_MEASUREMENTS}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span>audio</span>
-            <span className="text-neutral-400">
-              {audioLoadedCount} loaded{audioLoadingCount > 0 ? `, ${audioLoadingCount} loading` : ""}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span>ws</span>
-            <span className="text-neutral-400">
-              {wsReadyState === 0
-                ? "connecting"
-                : wsReadyState === 1
-                  ? "open"
-                  : wsReadyState === 2
-                    ? "closing"
-                    : wsReadyState === 3
-                      ? "closed"
-                      : "none"}
-            </span>
-          </div>
         </div>
       </motion.div>
     </OuterModal>

@@ -18,7 +18,17 @@ export class ChatManager {
   /**
    * Add a chat message to the room
    */
-  addMessage({ client, text }: { client: ClientDataType; text: string }): ChatMessageType {
+  addMessage({
+    client,
+    text,
+    videoId,
+    songUrl,
+  }: {
+    client: ClientDataType;
+    text: string;
+    videoId?: string;
+    songUrl?: string;
+  }): ChatMessageType {
     // Minimal validation - React handles XSS protection on the client
     if (!text) {
       throw new Error("Chat message cannot be empty");
@@ -32,6 +42,8 @@ export class ChatManager {
       timestamp: epochNow(),
       countryCode: client.location?.countryCode,
       isCreator: client.isCreator,
+      videoId,
+      songUrl,
     };
 
     this.chatMessages.push(message);

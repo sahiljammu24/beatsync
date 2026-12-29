@@ -1,4 +1,5 @@
 import { DEMO_ROOM_ID, IS_DEMO_MODE, isValidAdminSecret } from "@/demo";
+import { MAX_USERNAME_LENGTH } from "@beatsync/shared";
 import { errorResponse } from "@/utils/responses";
 import type { BunServer, WSData } from "@/utils/websocket";
 
@@ -7,7 +8,7 @@ const CREATOR_SECRET = process.env.CREATOR_SECRET;
 export const handleWebSocketUpgrade = (req: Request, server: BunServer) => {
   const url = new URL(req.url);
   const roomId = url.searchParams.get("roomId");
-  const username = url.searchParams.get("username");
+  const username = url.searchParams.get("username")?.trim().slice(0, MAX_USERNAME_LENGTH);
   const clientId = url.searchParams.get("clientId");
   const adminSecret = url.searchParams.get("admin");
   const creatorSecret = url.searchParams.get("creator");

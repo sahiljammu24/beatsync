@@ -49,7 +49,7 @@ const ClientAvatar = memo<ClientAvatarProps>(({ client, isCurrentUser, animation
           <div className={cn("relative")}>
             <Avatar className={cn("size-10 border-2", "border-border")}>
               <AvatarImage />
-              <AvatarFallback className={isCurrentUser ? "bg-primary-600" : "bg-neutral-600"}>
+              <AvatarFallback className={isCurrentUser ? "bg-primary-400 text-neutral-950" : "bg-neutral-600"}>
                 {client.username.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
@@ -65,8 +65,8 @@ const ClientAvatar = memo<ClientAvatarProps>(({ client, isCurrentUser, animation
             )}
             {/* Admin crown indicator */}
             {client.isAdmin && (
-              <div className="absolute -top-0 -right-0 bg-yellow-500 rounded-full p-0.5">
-                <Crown className="h-2.5 w-2.5 text-yellow-900" fill="currentColor" />
+              <div className="absolute -top-0 -right-0 bg-primary-400 rounded-full p-0.5">
+                <Crown className="h-2.5 w-2.5 text-neutral-950" fill="currentColor" />
               </div>
             )}
           </div>
@@ -298,10 +298,11 @@ export const UserGrid = () => {
       <div className="flex items-center justify-between pb-3">
         <div className="flex items-center gap-2 font-medium text-sm">
           <Rotate3D size={16} />
-          <span>Spatial Audio</span>
+          <span>Spatial audio</span>
         </div>
         <div className="flex items-center gap-2">
           <Switch
+            aria-label="Spatial audio"
             checked={isSpatialAudioEnabled}
             onCheckedChange={(checked) => {
               if (!canMutate) return;
@@ -321,7 +322,7 @@ export const UserGrid = () => {
 
       <div className="flex-1 flex flex-col min-h-0 overflow-hidden">
         {clients.length === 0 ? (
-          <div className="text-center py-4 text-muted-foreground">No other users connected</div>
+          <div className="text-center py-4 text-muted-foreground">No one else is here yet</div>
         ) : (
           <>
             {/* 2D Grid Layout */}
@@ -387,7 +388,7 @@ export const UserGrid = () => {
                     </motion.div>
                   </TooltipTrigger>
                   <TooltipContent side="top">
-                    <div className="text-xs font-medium">Listening Source</div>
+                    <div className="text-xs font-medium">Listening point</div>
                     <div className="text-xs text-muted-foreground">Drag to reposition</div>
                   </TooltipContent>
                 </Tooltip>
@@ -407,7 +408,7 @@ export const UserGrid = () => {
             disabled={!canMutate}
             onClick={() => reorderClient(clientId || "")}
           >
-            <ArrowUp className="size-4" /> Move to Top
+            <ArrowUp className="size-4" /> Move me to the top
           </Button>
         </div>
       </div>

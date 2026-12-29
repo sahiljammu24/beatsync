@@ -1,5 +1,5 @@
 import type { ClientDataType } from "@beatsync/shared";
-import { R2_AUDIO_FILE_NAME_DELIMITER } from "@beatsync/shared";
+import { getYouTubeId, R2_AUDIO_FILE_NAME_DELIMITER } from "@beatsync/shared";
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
 
@@ -36,6 +36,8 @@ export const trimFileName = (fileName: string) => {
 };
 
 export const extractFileNameFromUrl = (url: string) => {
+  if (getYouTubeId(url)) return decodeURIComponent(new URL(url).hash.slice(1)) || "YouTube song";
+
   // Get everything after the last slash
   const parts = url.split("/");
   if (parts.length > 1) {

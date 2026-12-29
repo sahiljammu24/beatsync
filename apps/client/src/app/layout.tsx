@@ -4,26 +4,24 @@ import { Toaster } from "@/components/ui/sonner";
 import { IS_DEMO_MODE } from "@/lib/demo";
 import { cn } from "@/lib/utils";
 import { Analytics } from "@vercel/analytics/react";
-import type { Metadata } from "next";
-import { Geist, Geist_Mono, Inter } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Archivo, Geist_Mono } from "next/font/google";
+import { headers } from "next/headers";
+import { ThemeProvider } from "next-themes";
 import "./globals.css";
-
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
 
 const geistMono = Geist_Mono({
   variable: "--font-geist-mono",
   subsets: ["latin"],
 });
 
-const inter = Inter({
-  variable: "--font-inter",
+const archivo = Archivo({
+  variable: "--font-archivo",
   subsets: ["latin"],
+  axes: ["wdth"],
 });
 
-export const metadata: Metadata = {
+const metadata: Metadata = {
   title: "Beatsync",
   description:
     "Turn every device into a synchronized speaker. Beatsync is an open-source music player for multi-device audio playback. Host a listening party today!",
@@ -31,29 +29,45 @@ export const metadata: Metadata = {
   authors: [{ name: "Freeman Jiang" }],
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
     title: "Beatsync",
   },
 };
 
+export const viewport: Viewport = {
+  themeColor: [
+    { media: "(prefers-color-scheme: light)", color: "#fafcff" },
+    { media: "(prefers-color-scheme: dark)", color: "#120e0d" },
+  ],
+};
+
+// Link previews need full addresses, so they use whichever host the page was opened on
+export async function generateMetadata(): Promise<Metadata> {
+  const requestHeaders = await headers();
+  const protocol = requestHeaders.get("x-forwarded-proto")?.split(",")[0] ?? "http";
+  return { ...metadata, metadataBase: new URL(`${protocol}://${requestHeaders.get("host")}`) };
+}
+
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="en" className="dark">
+    <html lang="en" className="dark" suppressHydrationWarning>
       <body
         className={cn(
-          geistSans.variable,
           geistMono.variable,
-          inter.variable,
+          archivo.variable,
           "antialiased font-sans selection:bg-primary-800 selection:text-white"
         )}
       >
-        <PostHogProvider>
-          <TQProvider>
-            {children}
-            <Toaster />
-            {!IS_DEMO_MODE && <Analytics />}
-          </TQProvider>
-        </PostHogProvider>
+        <ThemeProvider attribute="data-theme" disableTransitionOnChange>
+          <PostHogProvider>
+            <TQProvider>
+              {children}
+              <Toaster />
+              {/* The script only exists on Vercel */}
+              {!IS_DEMO_MODE && process.env.VERCEL && <Analytics />}
+            </TQProvider>
+          </PostHogProvider>
+        </ThemeProvider>
       </body>
     </html>
   );

@@ -6,6 +6,9 @@ export const validateFullRoomId = (roomId: string) => {
   return /^[0-9]{6}$/.test(roomId);
 };
 
+/** Takes only the room code from a scanned invite, so a scan can never open another site. */
+export const getScannedRoomId = (text: string) => /(?:^|\/room\/)(\d{6})(?:$|[/?#])/.exec(text.trim())?.[1] ?? null;
+
 export const createUserId = () => {
   if (window.crypto && crypto.randomUUID) {
     return crypto.randomUUID();

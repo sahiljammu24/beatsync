@@ -1,4 +1,6 @@
 import { ClientActionEnum } from "@beatsync/shared";
+import { handleAddYouTubePlaylist } from "@/websocket/handlers/handleAddYouTubePlaylist";
+import { handleAddYouTubeSong } from "@/websocket/handlers/handleAddYouTubeSong";
 import { handleAudioSourceLoaded } from "@/websocket/handlers/handleAudioSourceLoaded";
 import { handleDeleteAudioSources } from "@/websocket/handlers/handleDeleteAudioSources";
 import { handleLoadDefaultTracks } from "@/websocket/handlers/handleLoadDefaultTracks";
@@ -19,8 +21,10 @@ import { handleSetListeningSource } from "@/websocket/handlers/setListeningSourc
 import { handleStartSpatialAudio } from "@/websocket/handlers/startSpatialAudio";
 import { handleStopSpatialAudio } from "@/websocket/handlers/stopSpatialAudio";
 import { handleReorderAudioSources } from "@/websocket/handlers/handleReorderAudioSources";
+import { handleSetLiveAudio } from "@/websocket/handlers/setLiveAudio";
 import { handleSetMetronome } from "@/websocket/handlers/setMetronome";
 import { handleSetLowPassFreq } from "@/websocket/handlers/setLowPassFreq";
+import { handleSetUsername } from "@/websocket/handlers/setUsername";
 import { handleSync } from "@/websocket/handlers/sync";
 import type { WebsocketRegistry } from "@/websocket/types";
 
@@ -108,6 +112,16 @@ export const WS_REGISTRY: WebsocketRegistry = {
     description: "Stream music",
   },
 
+  [ClientActionEnum.enum.ADD_YOUTUBE_PLAYLIST]: {
+    handle: handleAddYouTubePlaylist,
+    description: "Add every playable song of a YouTube playlist to the queue",
+  },
+
+  [ClientActionEnum.enum.ADD_YOUTUBE_SONG]: {
+    handle: handleAddYouTubeSong,
+    description: "Add a YouTube or YouTube Music song to the queue",
+  },
+
   [ClientActionEnum.enum.SET_GLOBAL_VOLUME]: {
     handle: handleSetGlobalVolume,
     description: "Set global volume for all clients in the room",
@@ -128,6 +142,14 @@ export const WS_REGISTRY: WebsocketRegistry = {
   [ClientActionEnum.enum.SET_LOW_PASS_FREQ]: {
     handle: handleSetLowPassFreq,
     description: "Set low-pass filter cutoff frequency for all clients",
+  },
+  [ClientActionEnum.enum.SET_LIVE_AUDIO]: {
+    handle: handleSetLiveAudio,
+    description: "Start or stop sharing an admin's live sound",
+  },
+  [ClientActionEnum.enum.SET_USERNAME]: {
+    handle: handleSetUsername,
+    description: "Change your own name in the room",
   },
   [ClientActionEnum.enum.LIVENESS_PONG]: {
     handle: handleLivenessPong,

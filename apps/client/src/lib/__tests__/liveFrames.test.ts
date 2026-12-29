@@ -1,0 +1,45 @@
+import { describe, expect, it } from "bun:test";
+import { decodeLiveFrame, encodeLiveFrame, loudness, scheduleFrame, type Schedule } from "../liveFrames";
+
+describe("live frames", () => {
+  it("survives a round trip and clips loud samples", () => {
+    const frame = decodeLiveFrame(
+      encodeLiveFrame(1234.5, 48000, new Float32Array([0.5, 2]), new Float32Array([-1, 0]))
+    );
+    expect(frame?.playAt).toBe(1234.5);
+    expect(frame?.sampleRate).toBe(48000);
+    expect(frame?.left[0]).toBeCloseTo(0.5, 3);
+    expect(frame?.left[1]).toBe(1);
+    expect(frame?.right[0]).toBe(-1);
+    expect(decodeLiveFrame(new ArrayBuffer(13))).toBeNull();
+  });
+});
+
+describe("loudness", () => {
+  it("tells silence from very quiet sound", () => {
+    expect(loudness(new Float32Array([0, 0]))).toBe(0);
+    expect(loudness(new Float32Array([0, -0.002]))).toBe(1);
+    expect(loudness(new Float32Array([-1, 0]))).toBe(5);
+  });
+});
+
+describe("scheduleFrame", () => {
+  it("plays frames back to back and closes a small drift", () => {
+    let schedule: Schedule | null = scheduleFrame(null, 1.03, 0.5, 0.1);
+    let ideal = 1; // the shared clock says 30ms earlier than we started
+    for (let i = 0; i < 200; i++) {
+      ideal += 0.1;
+      const previousEnd = schedule!.end;
+      schedule = scheduleFrame(schedule, ideal, ideal - 0.5, 0.1);
+      expect(schedule!.start).toBe(previousEnd);
+      expect(Math.abs(schedule!.rate - 1)).toBeLessThanOrEqual(0.005);
+    }
+    expect(Math.abs(schedule!.start - ideal)).toBeLessThan(0.005);
+  });
+
+  it("jumps after a stall and drops frames that are already late", () => {
+    const old: Schedule = { start: 1, end: 1.1, rate: 1, drift: 0 };
+    expect(scheduleFrame(old, 5, 4.5, 0.1)?.start).toBe(5);
+    expect(scheduleFrame(old, 4, 4.5, 0.1)).toBeNull();
+  });
+});

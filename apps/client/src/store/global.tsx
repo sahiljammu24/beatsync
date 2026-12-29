@@ -3,8 +3,9 @@ import { audioContextManager, isAudioContextPaused } from "@/lib/audioContextMan
 import { getClientId } from "@/lib/clientId";
 import { getKickBuffer } from "@/components/dashboard/Metronome";
 import { IS_DEMO_MODE } from "@/lib/demo";
-import { getApiUrl } from "@/lib/urls";
+import { getApiUrl, toReachableUrl } from "@/lib/urls";
 import { extractFileNameFromUrl } from "@/lib/utils";
+import { cancelVideo, isVideoLoaded, prepareVideo } from "@/lib/youtube";
 import {
   calculateOffsetEstimate,
   calculateWaitTimeMilliseconds,
@@ -29,12 +30,12 @@ import {
   PlaybackControlsPermissionsEnum,
   PlaybackControlsPermissionsType,
   PositionType,
-  SearchResponseType,
   SetAudioSourcesType,
   SpatialConfigType,
+  YouTubeResultsType,
   epochNow,
+  getYouTubeId,
 } from "@beatsync/shared";
-import { Mutex } from "async-mutex";
 import { toast } from "sonner";
 import { create } from "zustand";
 
@@ -49,6 +50,8 @@ interface AudioPlayerState {
   audioContext: AudioContext;
   sourceNode: AudioBufferSourceNode;
   gainNode: GainNode;
+  /** Set while the current song plays in YouTube's player */
+  videoId?: string | null;
 }
 
 enum AudioPlayerError {
@@ -74,7 +77,8 @@ export const AudioSourceStateSchema = z.discriminatedUnion("status", [
   z.object({
     source: AudioSourceSchema,
     status: z.literal("loaded"),
-    buffer: z.custom<AudioBuffer>(),
+    /** YouTube songs play in YouTube's own player, so only their length is known */
+    buffer: z.custom<AudioBuffer | { duration: number }>(),
   }),
   z.object({
     source: AudioSourceSchema,
@@ -141,18 +145,19 @@ interface GlobalStateValues {
   playbackControlsPermissions: PlaybackControlsPermissionsType;
 
   // Search results
-  searchResults: SearchResponseType | null;
+  searchResults: YouTubeResultsType | null;
   isSearching: boolean;
-  isLoadingMoreResults: boolean;
-  searchQuery: string;
-  searchOffset: number;
-  hasMoreResults: boolean;
 
   // Stream job tracking
   activeStreamJobs: number;
 
   // Metronome
   isMetronomeActive: boolean;
+
+  // Client sharing their computer's sound, if any
+  liveStreamerId: string | null;
+  liveLevel: number; // loudness of the live sound, 0 to 5
+  isLiveSilent: boolean; // nothing heard for a few seconds
 
   // Low-pass filter
   lowPassFreq: number; // 20-20000 Hz (20000 = bypassed)
@@ -179,7 +184,7 @@ interface GlobalState extends GlobalStateValues {
   broadcastPause: () => void;
   startSpatialAudio: () => void;
   sendStopSpatialAudio: () => void;
-  sendChatMessage: (text: string) => void;
+  sendChatMessage: (text: string, songUrl?: string) => void;
   setSpatialConfig: (config: SpatialConfigType) => void;
   updateListeningSource: (position: PositionType) => void;
   setListeningSourcePosition: (position: PositionType) => void;
@@ -208,16 +213,6 @@ interface GlobalState extends GlobalStateValues {
   resetStore: () => void;
   setReconnectionInfo: (info: { isReconnecting: boolean; currentAttempt: number; maxAttempts: number }) => void;
   setPlaybackControlsPermissions: (permissions: PlaybackControlsPermissionsType) => void;
-
-  // Search methods
-  setSearchResults: (results: SearchResponseType | null, append?: boolean) => void;
-  setIsSearching: (isSearching: boolean) => void;
-  setIsLoadingMoreResults: (isLoading: boolean) => void;
-  setSearchQuery: (query: string) => void;
-  setSearchOffset: (offset: number) => void;
-  setHasMoreResults: (hasMore: boolean) => void;
-  clearSearchResults: () => void;
-  loadMoreSearchResults: () => void;
 
   // Stream job methods
   setActiveStreamJobs: (count: number) => void;
@@ -292,16 +287,16 @@ const initialState: GlobalStateValues = {
   // Search results
   searchResults: null,
   isSearching: false,
-  isLoadingMoreResults: false,
-  searchQuery: "",
-  searchOffset: 0,
-  hasMoreResults: false,
 
   // Stream job tracking
   activeStreamJobs: 0,
 
   // Metronome
   isMetronomeActive: false,
+
+  liveStreamerId: null,
+  liveLevel: 0,
+  isLiveSilent: false,
 
   // Low-pass filter
   lowPassFreq: LOW_PASS_CONSTANTS.MAX_FREQ,
@@ -326,6 +321,7 @@ const getSocket = (state: GlobalState) => {
 };
 
 export const MAX_TRUSTWORTHY_OUTPUT_LATENCY_MS = 100;
+let warnedAboutLatency = false; // live sound reads this many times a second
 
 /**
  * Read the browser's outputLatency, filtering out garbage values (e.g. Bluetooth reporting 648ms).
@@ -334,7 +330,9 @@ export const MAX_TRUSTWORTHY_OUTPUT_LATENCY_MS = 100;
 export const getFilteredOutputLatencyMs = (): number => {
   const rawMs = (audioContextManager.getContext().outputLatency ?? 0) * 1000;
   if (rawMs > MAX_TRUSTWORTHY_OUTPUT_LATENCY_MS) {
-    console.warn(`[OutputLatency] ignoring ${rawMs.toFixed(0)}ms (likely Bluetooth garbage — use nudge)`);
+    if (!warnedAboutLatency)
+      console.warn(`[OutputLatency] ignoring ${rawMs.toFixed(0)}ms (likely Bluetooth garbage — use nudge)`);
+    warnedAboutLatency = true;
     return 0;
   }
   return rawMs;
@@ -347,7 +345,7 @@ const getWaitTimeSeconds = (state: GlobalState, targetServerTime: number) => {
   return Math.max(0, (waitTimeMilliseconds - outputLatencyMs) / 1000);
 };
 
-const resolveAudioUrl = (url: string): string => (url.startsWith("/") ? `${getApiUrl()}${url}` : url);
+const resolveAudioUrl = (url: string): string => (url.startsWith("/") ? `${getApiUrl()}${url}` : toReachableUrl(url));
 
 const downloadBufferFromURL = async (data: { url: string; onProgress?: (loaded: number, total: number) => void }) => {
   const response = await fetch(resolveAudioUrl(data.url));
@@ -385,9 +383,11 @@ const downloadBufferFromURL = async (data: { url: string; onProgress?: (loaded: 
   return { audioBuffer };
 };
 
-const initializationMutex = new Mutex();
-
 // Selector for canMutate
+/** The person sharing live sound. Someone who left is no longer live. */
+export const useLiveStreamer = () =>
+  useGlobalStore((state) => state.connectedClients.find((client) => client.clientId === state.liveStreamerId));
+
 export const useCanMutate = () => {
   const currentUser = useGlobalStore((state) => state.currentUser);
   const playbackControlsPermissions = useGlobalStore((state) => state.playbackControlsPermissions);
@@ -440,6 +440,7 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
 
   // Load audio buffer for a source
   const loadAudioSource = async (url: string) => {
+    const videoId = getYouTubeId(url);
     try {
       const state = get();
       const existing = state.audioSources.find((as) => as.source.url === url);
@@ -448,7 +449,7 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
       if (existing && existing.status === "loading") {
         return;
       }
-      if (existing && existing.status === "loaded") {
+      if (existing && existing.status === "loaded" && (!videoId || isVideoLoaded(videoId))) {
         // Update LRU queue when accessing an already loaded buffer
         addURLToLRU(url);
 
@@ -472,18 +473,34 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
 
       let lastReportedBytes = 0;
       const PROGRESS_THRESHOLD = 100 * 1024; // Report every ~100KB
-      const { audioBuffer } = await downloadBufferFromURL({
-        url,
-        onProgress: (loaded, total) => {
-          if (loaded - lastReportedBytes < PROGRESS_THRESHOLD && loaded < total) return;
-          lastReportedBytes = loaded;
-          set((currentState) => ({
-            audioSources: currentState.audioSources.map((as) =>
-              as.source.url === url && as.status === "loading" ? { ...as, loadedBytes: loaded, totalBytes: total } : as
-            ),
-          }));
-        },
-      });
+      const download = async () =>
+        (
+          await downloadBufferFromURL({
+            url,
+            onProgress: (loaded, total) => {
+              if (loaded - lastReportedBytes < PROGRESS_THRESHOLD && loaded < total) return;
+              lastReportedBytes = loaded;
+              set((currentState) => ({
+                audioSources: currentState.audioSources.map((as) =>
+                  as.source.url === url && as.status === "loading"
+                    ? { ...as, loadedBytes: loaded, totalBytes: total }
+                    : as
+                ),
+              }));
+            },
+          })
+        ).audioBuffer;
+      const duration = videoId ? await prepareVideo(videoId) : null;
+      if (videoId && duration === null) {
+        // Another YouTube song was picked meanwhile
+        set((currentState) => ({
+          audioSources: currentState.audioSources.map((as) =>
+            as.source.url === url ? { source: as.source, status: "idle" } : as
+          ),
+        }));
+        return;
+      }
+      const audioBuffer = duration === null ? await download() : { duration };
 
       // Update the source with loaded buffer
       set((currentState) => ({
@@ -509,7 +526,9 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
       // Update the source with error status
       set((currentState) => ({
         audioSources: currentState.audioSources.map((as) =>
-          as.source.url === url ? { ...as, status: "error", error: String(error) } : as
+          as.source.url === url
+            ? { ...as, status: "error", error: error instanceof Error ? error.message : String(error) }
+            : as
         ),
       }));
     }
@@ -530,19 +549,6 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
     }
   };
 
-  // Function to initialize or reinitialize audio system
-  // If concurrent initialization is detected, only first one will continue
-  const initializeAudioExclusively = async () => {
-    if (initializationMutex.isLocked()) {
-      console.log("Audio initialization already in progress, skipping");
-      return;
-    }
-
-    await initializationMutex.runExclusive(async () => {
-      await _initializeAudio();
-    });
-  };
-
   /** Stop playback and reset to "Start System" if audio is actively playing. */
   const stopAndResetIfPlaying = (reason: string) => {
     const currentState = get();
@@ -556,7 +562,8 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
     set({ isInitingSystem: true, hasUserStartedSystem: false });
   };
 
-  const _initializeAudio = async () => {
+  // Synchronous, so a reset never leaves the store without a player
+  const initializeAudio = () => {
     console.log("initializeAudio()");
 
     // Get singleton audio context and gain node
@@ -603,7 +610,7 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
     }
 
     console.log("Detected that no audio sources were loaded, initializing");
-    initializeAudioExclusively();
+    queueMicrotask(initializeAudio); // after the store has taken its initial state
 
     // In demo mode, stop audio when the app is backgrounded (camera, swipe down, etc.)
     // iOS 26 with audioSession "playback" keeps audio alive in background, which causes
@@ -772,7 +779,7 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
           // No server round-trip needed; we have all the info to calculate the right position.
           const missedByMs = 50 - rawWaitMs;
           const retryDelayMs = Math.min(missedByMs + 200, 2000);
-          const elapsedSinceTargetMs = epochNow() + state.offsetEstimate - data.targetServerTime;
+          const elapsedSinceTargetMs = epochNow() + _effectiveOffset - data.targetServerTime;
           const trackPositionAtRetry = data.trackTimeSeconds + (elapsedSinceTargetMs + retryDelayMs) / 1000;
 
           console.warn(
@@ -786,10 +793,12 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
           const audioIndex = state.findAudioIndexByUrl(data.audioSource);
           if (audioIndex === null) return;
 
-          const absoluteStartTime = audioContextManager.getContext().currentTime + retryDelayMs / 1000;
+          // Starts early by the speaker delay, like an on-time start
+          const when = Math.max(0, retryDelayMs - _olMs) / 1000;
+          const absoluteStartTime = audioContextManager.getContext().currentTime + when;
           state.playAudio({
             offset: trackPositionAtRetry,
-            when: retryDelayMs / 1000,
+            when,
             absoluteStartTime,
             audioIndex,
           });
@@ -838,7 +847,7 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
         // Create, connect, start — all synchronous, identical to kick path
         const startTime = ctx.currentTime + waitTimeSeconds;
         const newSourceNode = ctx.createBufferSource();
-        newSourceNode.buffer = audioSourceState.buffer;
+        newSourceNode.buffer = audioSourceState.buffer as AudioBuffer; // demo rooms have no YouTube songs
         newSourceNode.connect(inputNode);
         newSourceNode.start(startTime, data.trackTimeSeconds);
 
@@ -865,7 +874,7 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
         }
 
         console.warn(`Cannot play audio: Track still loading: ${data.audioSource}`);
-        toast.warning(`"${extractFileNameFromUrl(data.audioSource)}" not loaded yet...`, { id: "schedulePlay" });
+        toast.message(`Loading "${extractFileNameFromUrl(data.audioSource)}"`, { id: "schedulePlay" });
 
         const { socket } = getSocket(state);
         setTimeout(() => {
@@ -987,7 +996,7 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
       });
     },
 
-    sendChatMessage: (text: string) => {
+    sendChatMessage: (text, songUrl) => {
       const state = get();
       const { socket } = getSocket(state);
 
@@ -996,6 +1005,7 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
         request: {
           type: ClientActionEnum.enum.SEND_CHAT_MESSAGE,
           text,
+          songUrl,
         },
       });
     },
@@ -1032,13 +1042,13 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
       const newNudge = state.nudgeOffsetMs + amountMs;
       set({ nudgeOffsetMs: newNudge });
 
-      // If currently playing, restart playback at the adjusted position
+      // If currently playing, restart at the adjusted position. Earlier (positive) means further into the song
       if (state.isPlaying && state.audioPlayer) {
         const audioIndex = state.audioSources.findIndex((as) => as.source.url === state.selectedAudioUrl);
         if (audioIndex === -1) return;
 
         const currentPosition = state.getCurrentTrackPosition();
-        const adjustedPosition = Math.max(0, currentPosition - amountMs / 1000);
+        const adjustedPosition = Math.max(0, currentPosition + amountMs / 1000);
         state.playAudio({ offset: adjustedPosition, when: 0, audioIndex });
       }
     },
@@ -1155,19 +1165,20 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
         return;
       }
 
-      // Validate offset is within track duration to prevent sync failures
+      // The song ended before this client joined or resumed: show it stopped at the start, ready to replay
       if (data.offset >= audioBuffer.duration) {
-        console.error(
-          `Sync offset ${data.offset.toFixed(2)}s is beyond track duration ${audioBuffer.duration.toFixed(
-            2
-          )}s. Aborting playback.`
-        );
+        set({ isPlaying: false, currentTime: 0, duration: audioBuffer.duration });
         return;
       }
 
       // Create a new source node using singleton
       const newSourceNode = audioContextManager.createBufferSource();
-      newSourceNode.buffer = audioBuffer;
+      const videoId = getYouTubeId(audioSourceState.source.url);
+      // A YouTube song runs on silence here, which keeps the timeline, pause and autoplay the same for every song
+      newSourceNode.buffer = videoId
+        ? audioContext.createBuffer(1, audioContext.sampleRate, audioContext.sampleRate)
+        : (audioBuffer as AudioBuffer);
+      newSourceNode.loop = !!videoId;
       newSourceNode.connect(audioContextManager.getInputNode());
 
       // Autoplay: Handle track ending naturally
@@ -1188,6 +1199,11 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
           const endedNaturally = Math.abs(audioContext.currentTime - expectedEndTime) < 0.5;
 
           if (endedNaturally) {
+            if (currentState.audioSources.length <= 1) {
+              // Nothing to skip to: stop at the start so play works again
+              set({ isPlaying: false, currentTime: 0 });
+              return;
+            }
             console.log("Track ended naturally, skipping to next via autoplay.");
             // Set currentTime to duration, as playback fully completed
             // We don't set isPlaying false here, let skipToNextTrack handle state transition
@@ -1206,7 +1222,8 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
         }
       };
 
-      newSourceNode.start(startTime, data.offset);
+      newSourceNode.start(startTime, videoId ? 0 : data.offset);
+      if (videoId) newSourceNode.stop(startTime + audioBuffer.duration - data.offset);
       console.log("Started playback at offset:", data.offset, "with delay:", data.when, "audio index:", audioIndex);
 
       // Update state with the new source node and tracking info
@@ -1215,6 +1232,7 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
         audioPlayer: {
           ...state.audioPlayer!,
           sourceNode: newSourceNode,
+          videoId,
         },
         isPlaying: true,
         playbackStartTime: startTime,
@@ -1433,11 +1451,6 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
     },
 
     async handleSetAudioSources({ sources, currentAudioSource }) {
-      // Wait for audio initialization to complete if it's in progress
-      if (initializationMutex.isLocked()) {
-        await initializationMutex.waitForUnlock();
-      }
-
       const state = get();
 
       // Clean up buffer access queue - remove URLs that are no longer in the playlist
@@ -1525,6 +1538,8 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
         state.socket.close();
       }
 
+      cancelVideo();
+
       // DON'T close the AudioContext - keep singleton alive!
       // The AudioContext persists for the app lifetime
 
@@ -1537,81 +1552,10 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
       });
 
       // Reinitialize audio player state (but reuse the same context)
-      initializeAudioExclusively();
+      initializeAudio();
     },
     setReconnectionInfo: (info) => set({ reconnectionInfo: info }),
     setPlaybackControlsPermissions: (permissions) => set({ playbackControlsPermissions: permissions }),
-
-    // Search methods
-    setSearchResults: (results, append = false) => {
-      if (append && results?.type === "success") {
-        const state = get();
-        if (state.searchResults?.type === "success") {
-          // Append new results to existing ones
-          const existingItems = state.searchResults.response.data.tracks.items;
-          const newItems = results.response.data.tracks.items;
-          const combinedResults = {
-            ...results,
-            response: {
-              ...results.response,
-              data: {
-                ...results.response.data,
-                tracks: {
-                  ...results.response.data.tracks,
-                  items: [...existingItems, ...newItems],
-                },
-              },
-            },
-          };
-          set({ searchResults: combinedResults });
-          return;
-        }
-      }
-      set({ searchResults: results });
-    },
-    setIsSearching: (isSearching) => set({ isSearching }),
-    setIsLoadingMoreResults: (isLoading) => set({ isLoadingMoreResults: isLoading }),
-    setSearchQuery: (query) => set({ searchQuery: query }),
-    setSearchOffset: (offset) => set({ searchOffset: offset }),
-    setHasMoreResults: (hasMore) => set({ hasMoreResults: hasMore }),
-    clearSearchResults: () =>
-      set({
-        searchResults: null,
-        isSearching: false,
-        isLoadingMoreResults: false,
-        searchQuery: "",
-        searchOffset: 0,
-        hasMoreResults: false,
-      }),
-    loadMoreSearchResults: () => {
-      const state = get();
-      const { socket, searchQuery, searchOffset, isLoadingMoreResults } = state;
-
-      if (!socket || !searchQuery || isLoadingMoreResults) {
-        console.error("Cannot load more results: missing requirements");
-        return;
-      }
-
-      // Calculate next offset based on current results
-      const currentResults =
-        state.searchResults?.type === "success" ? state.searchResults.response.data.tracks.items.length : 0;
-      const nextOffset = searchOffset + currentResults;
-
-      console.log("Loading more search results", { searchQuery, nextOffset });
-
-      // Set loading state
-      state.setIsLoadingMoreResults(true);
-      state.setSearchOffset(nextOffset);
-
-      sendWSRequest({
-        ws: socket,
-        request: {
-          type: ClientActionEnum.enum.SEARCH_MUSIC,
-          query: searchQuery,
-          offset: nextOffset,
-        },
-      });
-    },
 
     // Stream job methods
     setActiveStreamJobs: (count) => set({ activeStreamJobs: count }),

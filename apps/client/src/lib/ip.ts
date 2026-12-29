@@ -28,7 +28,6 @@ export const getUserLocation = async (): Promise<z.infer<typeof LocationSchema>>
     getUserLocationGeoJS,
     getUserLocationIPAPICo,
     getUserLocationCountryIs,
-    getUserLocationKameroGeo,
     getUserLocationIPWhoIs,
   ];
 
@@ -121,32 +120,6 @@ const getUserLocationGeoJS = async (): Promise<RequiredResponse> => {
     country: response.country,
     region: response.region ?? "",
     countryCode: response.country_code,
-  };
-};
-
-// https://geo.kamero.ai — Vercel Edge, CORS, no key, free
-const KameroGeoResponseSchema = z.object({
-  country: z.string(),
-  city: z.string().optional(),
-  countryRegion: z.string().optional(),
-});
-
-const getUserLocationKameroGeo = async (): Promise<RequiredResponse> => {
-  const rawResponse = await fetch("https://geo.kamero.ai/api/geo", {
-    signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
-  });
-
-  if (!rawResponse.ok) {
-    throw new Error(`Failed to fetch geolocation: ${rawResponse.status} ${rawResponse.statusText}`);
-  }
-
-  const response = KameroGeoResponseSchema.parse(await rawResponse.json());
-
-  return {
-    city: response.city ?? "",
-    country: response.country,
-    region: response.countryRegion ?? "",
-    countryCode: response.country,
   };
 };
 

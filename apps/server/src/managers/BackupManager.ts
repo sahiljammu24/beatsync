@@ -11,6 +11,7 @@ import {
 import { globalManager } from "@/managers/GlobalManager";
 import type { RoomBackupType, ServerBackupType } from "@/managers/RoomManager";
 import { ServerBackupSchema } from "@/managers/RoomManager";
+import { getYouTubeId } from "@beatsync/shared";
 
 interface RoomRestoreResult {
   room: {
@@ -35,7 +36,10 @@ export class BackupManager {
       const room = globalManager.getOrCreateRoom(roomId);
 
       // Concurrently validate all audio sources in R2 (no limit on concurrency)
-      const validationPromises = roomData.audioSources.map((source) => validateAudioFileExists(source.url));
+      const validationPromises = roomData.audioSources.map((source) =>
+        // YouTube songs have no file here to check
+        getYouTubeId(source.url) ? Promise.resolve(true) : validateAudioFileExists(source.url)
+      );
       const validationResults = await Promise.all(validationPromises);
 
       // Filter out audio sources that are not valid

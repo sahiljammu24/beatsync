@@ -1,15 +1,21 @@
-import { cn, formatTime } from "@/lib/utils";
+import { cn, extractFileNameFromUrl, formatTime } from "@/lib/utils";
 
-import { useCanMutate, useGlobalStore } from "@/store/global";
+import { useCanMutate, useGlobalStore, useLiveStreamer } from "@/store/global";
 import { Pause, Play, Repeat, Shuffle, SkipBack, SkipForward } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Artwork } from "../Artwork";
 import { Slider } from "../ui/slider";
 
 export const Player = () => {
   const canMutate = useCanMutate();
+  const liveStreamer = useLiveStreamer();
   const isPlaying = useGlobalStore((state) => state.isPlaying);
   const getCurrentTrackPosition = useGlobalStore((state) => state.getCurrentTrackPosition);
   const audioSourceCount = useGlobalStore((state) => state.audioSources.length);
+  const selectedAudioUrl = useGlobalStore((state) => state.selectedAudioUrl);
+  const hasSelectedTrack = useGlobalStore((state) =>
+    state.audioSources.some((it) => it.source.url === state.selectedAudioUrl)
+  );
   const currentTime = useGlobalStore((state) => state.currentTime);
   const skipToNextTrack = useGlobalStore((state) => state.skipToNextTrack);
   const skipToPreviousTrack = useGlobalStore((state) => state.skipToPreviousTrack);
@@ -154,6 +160,8 @@ export const Player = () => {
   // Handle keyboard shortcuts
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
+      // A button reached with the keyboard keeps its own space key
+      if (e.target instanceof HTMLElement && e.target.matches("button:focus-visible, [role=tab]:focus-visible")) return;
       // Only trigger if space is pressed and we're not in an input field
       if (
         e.code === "Space" &&
@@ -179,28 +187,56 @@ export const Player = () => {
   return (
     <div className="w-full flex justify-center">
       <div className="w-full max-w-[37rem]">
-        <div className="flex items-center justify-center gap-6 mb-2">
+        {/* Beside the controls on wide screens, above them otherwise */}
+        <div
+          className={cn(
+            "mb-2 flex items-center justify-center gap-3 px-8 text-sm xl:absolute xl:inset-y-0 xl:left-6 xl:mb-0 xl:w-72 xl:justify-start xl:px-0",
+            liveStreamer || hasSelectedTrack ? "font-medium text-white" : "text-neutral-400"
+          )}
+        >
+          {hasSelectedTrack && !liveStreamer && (
+            <Artwork url={selectedAudioUrl} className="hidden size-14 rounded-lg xl:flex" />
+          )}
+          <span className="truncate xl:line-clamp-2 xl:whitespace-normal">
+            {liveStreamer
+              ? `Live sound from ${liveStreamer.username}`
+              : hasSelectedTrack
+                ? extractFileNameFromUrl(selectedAudioUrl)
+                : audioSourceCount > 0
+                  ? "Pick a track to play"
+                  : "Queue is empty"}
+          </span>
+        </div>
+        {!canMutate && (
+          <p className="-mt-1 mb-2 text-center text-xs text-neutral-400">Only admins can control the music</p>
+        )}
+        <div className="flex items-center justify-center gap-4 mb-2 md:gap-3">
           <button
             className={cn(
-              "text-gray-400 hover:text-white transition-colors cursor-pointer hover:scale-105 duration-200",
+              "p-2 text-neutral-400 hover:text-white transition-colors cursor-pointer hover:scale-105 duration-200 disabled:opacity-50 disabled:cursor-not-allowed",
               isShuffled && "text-primary-400",
               !canMutate && "opacity-50 cursor-not-allowed"
             )}
+            aria-label="Shuffle"
+            aria-pressed={isShuffled}
+            title="Shuffle"
             onClick={handleShuffle}
             disabled={audioSourceCount <= 1 || !canMutate}
           >
             <div className="relative">
               <Shuffle className={cn("size-4 relative", isShuffled ? "text-primary-400" : "text-current")} />
               {isShuffled && (
-                <div className="absolute w-1 h-1 bg-green-500 rounded-full bottom-0 top-4.5 left-1/2 transform -translate-x-1/2 translate-y-1/2"></div>
+                <div className="absolute w-1 h-1 bg-primary-400 rounded-full bottom-0 top-4.5 left-1/2 transform -translate-x-1/2 translate-y-1/2"></div>
               )}
             </div>
           </button>
           <button
             className={cn(
-              "text-gray-400 hover:text-white transition-colors cursor-pointer hover:scale-105 duration-200 disabled:opacity-50 disabled:cursor-not-allowed",
+              "p-2 text-neutral-400 hover:text-white transition-colors cursor-pointer hover:scale-105 duration-200 disabled:opacity-50 disabled:cursor-not-allowed",
               !canMutate && "opacity-50 cursor-not-allowed"
             )}
+            aria-label="Previous track"
+            title="Previous track"
             onClick={handleSkipBack}
             disabled={isShuffled || audioSourceCount <= 1 || !canMutate}
           >
@@ -208,11 +244,13 @@ export const Player = () => {
           </button>
           <button
             className={cn(
-              "bg-white text-black rounded-full p-3 md:p-2 hover:scale-105 transition-transform cursor-pointer duration-200 focus:outline-none",
+              "bg-primary text-primary-foreground rounded-full p-3 hover:scale-105 transition-transform cursor-pointer duration-200 disabled:opacity-50 disabled:cursor-not-allowed",
               !canMutate && "opacity-50 cursor-not-allowed"
             )}
+            aria-label={isPlaying ? "Pause" : "Play"}
+            title={isPlaying ? "Pause (space)" : "Play (space)"}
             onClick={handlePlay}
-            disabled={!canMutate}
+            disabled={!canMutate || audioSourceCount === 0}
           >
             {isPlaying ? (
               <Pause className="w-5 h-5 md:w-4 md:h-4 fill-current stroke-1" />
@@ -222,24 +260,33 @@ export const Player = () => {
           </button>
           <button
             className={cn(
-              "text-gray-400 hover:text-white transition-colors cursor-pointer hover:scale-105 duration-200 disabled:opacity-50 disabled:cursor-not-allowed",
+              "p-2 text-neutral-400 hover:text-white transition-colors cursor-pointer hover:scale-105 duration-200 disabled:opacity-50 disabled:cursor-not-allowed",
               !canMutate && "opacity-50 cursor-not-allowed"
             )}
+            aria-label="Next track"
+            title="Next track"
             onClick={handleSkipForward}
             disabled={audioSourceCount <= 1 || !canMutate}
           >
             <SkipForward className="w-7 h-7 md:w-5 md:h-5 fill-current" />
           </button>
-          <button className="text-gray-400 hover:text-white transition-colors cursor-default   hover:scale-105 duration-200">
+          {/* The queue always repeats, so this is a status, not a control. A single song just stops */}
+          <div
+            role="img"
+            aria-label="The queue repeats"
+            title="The queue repeats"
+            className={cn("p-2", audioSourceCount <= 1 && "invisible")}
+          >
             <div className="relative">
               <Repeat className="w-4 h-4 relative text-primary-400" />
-              <div className="absolute w-1 h-1 bg-green-500 rounded-full bottom-0 top-4.5 left-1/2 transform -translate-x-1/2 translate-y-1/2"></div>
+              <div className="absolute w-1 h-1 bg-primary-400 rounded-full bottom-0 top-4.5 left-1/2 transform -translate-x-1/2 translate-y-1/2"></div>
             </div>
-          </button>
+          </div>
         </div>
         <div className="flex items-center gap-0">
           <span className="text-xs text-muted-foreground min-w-11 select-none">{formatTime(sliderPosition)}</span>
           <Slider
+            aria-label="Seek"
             value={[sliderPosition]}
             min={0}
             max={trackDuration || 1} // Prevent max=0 which causes rendering issues
@@ -248,7 +295,7 @@ export const Player = () => {
             onValueCommit={handleSliderCommit}
             onPointerUp={handlePointerUp}
             disabled={!canMutate || trackDuration <= 0}
-            className={cn(!canMutate && "opacity-50")}
+            className={cn("dial-ticks h-6", !canMutate && "opacity-50")}
           />
           <span className="text-xs text-muted-foreground min-w-11 text-right select-none">
             {trackDuration > 0 ? formatTime(trackDuration) : ""}

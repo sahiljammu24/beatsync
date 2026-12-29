@@ -231,7 +231,7 @@ describe("Admin Persistence", () => {
     expect(clients.find((c) => c.clientId === "client-3")?.isAdmin).toBe(true);
   });
 
-  it("should preserve old username if it changes on rejoin", () => {
+  it("should use the new username if it changed before rejoining", () => {
     const ws1 = createMockWs({ clientId: "client-1", username: "original-name", roomId: roomId });
 
     room.addClient(ws1);
@@ -246,7 +246,7 @@ describe("Admin Persistence", () => {
     room.addClient(ws1NewName);
 
     clients = room.getClients();
-    expect(clients[0].username).toBe("original-name"); // Should still be the old name
+    expect(clients[0].username).toBe("new-name");
     expect(clients[0].clientId).toBe("client-1");
     expect(clients[0].isAdmin).toBe(true); // Admin status preserved
   });

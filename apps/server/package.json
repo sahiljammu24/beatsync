@@ -4,6 +4,7 @@
     "demo": "DEMO=1 bun run dist/index.js",
     "demo:log": "rm -f ../../logs/server.log && DEMO=1 bun run dist/index.js 2>&1 | tee ../../logs/server.log",
     "dev": "bun run --hot src/index.ts",
+    "dev:storage": "bun run scripts/local-storage.ts",
     "dev:demo": "DEMO=1 bun run --hot src/index.ts",
     "dev:log": "rm -f ../../logs/server.log && bun run --hot src/index.ts 2>&1 | tee ../../logs/server.log",
     "dev:demo:log": "rm -f ../../logs/server.log && DEMO=1 bun run --hot src/index.ts 2>&1 | tee ../../logs/server.log",

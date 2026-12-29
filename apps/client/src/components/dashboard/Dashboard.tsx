@@ -1,42 +1,54 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
+import { useFullScreen } from "@/hooks/useFullScreen";
+import { cn } from "@/lib/utils";
+import { useUnreadChat } from "@/store/chat";
 import { useGlobalStore } from "@/store/global";
-import { Library, ListMusic, PartyPopper } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { getYouTubeId } from "@beatsync/shared";
+import { ListMusic, MessageCircle, SlidersHorizontal, Users } from "lucide-react";
+import { motion } from "motion/react";
+import { useState } from "react";
+import { Artwork } from "../Artwork";
 import { TopBar } from "../room/TopBar";
 import { SyncProgress } from "../ui/SyncProgress";
 import { BeatFlash } from "./BeatFlash";
 import { Bottom } from "./Bottom";
 import { Left } from "./Left";
 import { Main } from "./Main";
-import { Right } from "./Right";
+import { Right, UnreadDot } from "./Right";
+import { Chat } from "./right/Chat";
+import { SpatialAudio } from "./right/SpatialAudio";
+import { YouTubePlayer } from "./YouTubePlayer";
 
 interface DashboardProps {
   roomId: string;
 }
 
+const MOBILE_TABS = [
+  { value: "music", label: "Music", Icon: ListMusic },
+  { value: "room", label: "Room", Icon: Users },
+  { value: "sound", label: "Sound", Icon: SlidersHorizontal },
+  { value: "chat", label: "Chat", Icon: MessageCircle },
+];
+
 export const Dashboard = ({ roomId }: DashboardProps) => {
   const isSynced = useGlobalStore((state) => state.isSynced);
   const isLoadingAudio = useGlobalStore((state) => state.isInitingSystem);
   const hasUserStartedSystem = useGlobalStore((state) => state.hasUserStartedSystem);
+  const [mobileTab, setMobileTab] = useState("music");
+
+  const hasYouTubeSongs = useGlobalStore((state) => state.audioSources.some((it) => getYouTubeId(it.source.url)));
+  const selectedAudioUrl = useGlobalStore((state) => state.selectedAudioUrl);
+  const isYouTubeSelected = !!getYouTubeId(selectedAudioUrl);
 
   const isReady = isSynced && !isLoadingAudio;
-
-  const containerVariants = {
-    hidden: { opacity: 0 },
-    visible: {
-      opacity: 1,
-      transition: {
-        duration: 0.5,
-        staggerChildren: 0.1,
-      },
-    },
-  };
+  const fullScreen = useFullScreen();
+  const isFullScreen = fullScreen.isOn && isReady;
+  const hasUnreadChat = useUnreadChat(mobileTab === "chat" && !isFullScreen);
 
   return (
     <div className="w-full h-dvh flex flex-col text-white bg-neutral-950">
       <BeatFlash />
-      {/* Top bar: Fixed height */}
-      <TopBar roomId={roomId} />
+      {!isFullScreen && <TopBar roomId={roomId} />}
 
       {/* Show SyncProgress during reconnection (when user has already started but lost sync) */}
       {!isSynced && hasUserStartedSystem && !isLoadingAudio && <SyncProgress />}
@@ -44,83 +56,69 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
       {isReady && (
         <motion.div
           className="flex flex-1 flex-col overflow-hidden min-h-0"
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          transition={{ duration: 0.3 }}
         >
-          {/* --- DESKTOP LAYOUT (lg+) --- */}
-          <div className="hidden lg:flex lg:flex-1 lg:overflow-hidden min-h-0">
-            <Left className="flex" />
-            <Main />
-            <Right />
-          </div>
+          <Tabs value={mobileTab} onValueChange={setMobileTab} className="min-h-0 flex-1 gap-0">
+            <div className="relative flex min-h-0 flex-1 flex-col">
+              {/* Above the panel on phones, under the left column on desktop */}
+              {hasYouTubeSongs && <YouTubePlayer isFullScreen={isFullScreen} />}
+              {isFullScreen && !isYouTubeSelected && (
+                <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+                  <Artwork
+                    url={selectedAudioUrl}
+                    className="size-[min(24rem,80vw,50dvh)] rounded-2xl [&_svg]:size-1/3"
+                  />
+                </div>
+              )}
 
-          {/* --- MOBILE LAYOUT (< lg) --- */}
-          <div className="flex flex-1 flex-col lg:hidden min-h-0">
-            <Tabs defaultValue="queue" className="flex-1 flex flex-col overflow-hidden min-h-0">
-              {/* Tab List at the top for mobile */}
-              <TabsList className="shrink-0 grid w-full grid-cols-3 h-12 rounded-none p-0 bg-gradient-to-r from-neutral-950 via-neutral-900 to-neutral-950">
-                <TabsTrigger
-                  value="library"
-                  className="flex-1 data-[state=active]:bg-white/5 data-[state=active]:shadow-none rounded-none text-xs h-full gap-1 text-neutral-400 data-[state=active]:text-white transition-all duration-200"
-                >
-                  <Library size={16} /> Session
-                </TabsTrigger>
-                <TabsTrigger
-                  value="queue"
-                  className="flex-1 data-[state=active]:bg-white/5 data-[state=active]:shadow-none rounded-none text-xs h-full gap-1 text-neutral-400 data-[state=active]:text-white transition-all duration-200"
-                >
-                  <ListMusic size={16} /> Music
-                </TabsTrigger>
-                <TabsTrigger
-                  value="spatial"
-                  className="flex-1 data-[state=active]:bg-white/5 data-[state=active]:shadow-none rounded-none text-xs h-full gap-1 text-neutral-400 data-[state=active]:text-white transition-all duration-200"
-                >
-                  <PartyPopper className="h-4 w-4" /> Fun
-                </TabsTrigger>
+              {/* Hidden rather than removed in full screen, so searches and drafts stay */}
+              <div className={isFullScreen ? "hidden" : "contents"}>
+                {/* Desktop: everything side by side */}
+                <div className="hidden lg:flex lg:flex-1 lg:overflow-hidden min-h-0">
+                  <Left className={cn("flex", isYouTubeSelected && "mb-[224px]")} />
+                  <Main />
+                  <Right />
+                </div>
+
+                {/* Phone: one panel at a time, picked from the bar under the player */}
+                <TabsContent value="music" className="min-h-0 overflow-y-auto lg:hidden">
+                  <Main />
+                </TabsContent>
+                <TabsContent value="room" className="min-h-0 overflow-y-auto lg:hidden">
+                  <Left className="flex min-h-full" />
+                </TabsContent>
+                <TabsContent value="sound" className="min-h-0 overflow-y-auto pt-3 lg:hidden">
+                  <SpatialAudio />
+                </TabsContent>
+                <TabsContent value="chat" className="min-h-0 overflow-hidden lg:hidden">
+                  <Chat />
+                </TabsContent>
+              </div>
+            </div>
+
+            <Bottom isFullScreen={isFullScreen} onToggleFullScreen={fullScreen.toggle}>
+              <TabsList
+                className={cn(
+                  "mt-3 -mb-2 grid h-12 w-full grid-cols-4 bg-transparent p-0 lg:hidden",
+                  isFullScreen && "hidden"
+                )}
+              >
+                {MOBILE_TABS.map(({ value, label, Icon }) => (
+                  <TabsTrigger
+                    key={value}
+                    value={value}
+                    className="relative h-full flex-col gap-1 border-none text-xs text-neutral-400 data-[state=active]:text-white data-[state=active]:shadow-none dark:data-[state=active]:bg-white/10"
+                  >
+                    <Icon className="size-5" />
+                    {label}
+                    {value === "chat" && hasUnreadChat && <UnreadDot />}
+                  </TabsTrigger>
+                ))}
               </TabsList>
-
-              {/* Tab Content Area - Scrolls independently */}
-              <AnimatePresence mode="sync">
-                <TabsContent key="library" value="library" className="flex-1 overflow-y-auto mt-0 min-h-0">
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.3 }}
-                    className="h-full"
-                  >
-                    <Left className="flex h-full w-full" />
-                  </motion.div>
-                </TabsContent>
-                <TabsContent key="queue" value="queue" className="flex-1 overflow-y-auto mt-0 min-h-0">
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.3 }}
-                    className="h-full"
-                  >
-                    <Main />
-                  </motion.div>
-                </TabsContent>
-                <TabsContent key="spatial" value="spatial" className="flex-1 overflow-y-auto mt-0 min-h-0">
-                  <motion.div
-                    initial={{ opacity: 0, y: 10 }}
-                    animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.3 }}
-                    className="h-full"
-                  >
-                    <Right />
-                  </motion.div>
-                </TabsContent>
-              </AnimatePresence>
-            </Tabs>
-          </div>
-
-          {/* Bottom Player: Fixed height, outside the scrollable/tab area */}
-          <Bottom />
+            </Bottom>
+          </Tabs>
         </motion.div>
       )}
     </div>

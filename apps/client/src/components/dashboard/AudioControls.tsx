@@ -27,7 +27,7 @@ export const AudioControls = () => {
     <motion.div className="space-y-2 py-3 mt-1">
       <div className="flex items-center gap-2 font-medium text-sm">
         <Sparkles size={16} />
-        <span>Audio Effects</span>
+        <span>Audio effects</span>
       </div>
 
       <div className="space-y-2">
@@ -44,7 +44,7 @@ export const AudioControls = () => {
             </div>
             <div className="flex gap-2">
               <Button
-                className="text-xs px-3 py-1 h-auto bg-primary-600/80 hover:bg-primary-600 text-white"
+                className="text-xs px-3 py-1 h-auto bg-primary-400 hover:bg-primary-300 text-neutral-950"
                 size="sm"
                 onClick={handleStartSpatialAudio}
                 disabled={isLoadingAudio || !canMutate}

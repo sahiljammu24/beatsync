@@ -5,10 +5,11 @@ import { cn, trimFileName } from "@/lib/utils";
 import { useCanMutate } from "@/store/global";
 import { useRoomStore } from "@/store/room";
 import { CloudUpload, Plus } from "lucide-react";
-import { useState } from "react";
+import { useId, useState } from "react";
 import { toast } from "sonner";
 
 export const AudioUploaderMinimal = () => {
+  const inputId = useId();
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [fileName, setFileName] = useState<string | null>(null);
@@ -35,7 +36,7 @@ export const AudioUploaderMinimal = () => {
       setTimeout(() => setFileName(null), 3000);
     } catch (err) {
       console.error("Error during upload:", err);
-      toast.error("Failed to upload audio file");
+      toast.error(err instanceof Error ? err.message : "Failed to upload audio file");
       setFileName(null);
     } finally {
       setIsUploading(false);
@@ -45,6 +46,7 @@ export const AudioUploaderMinimal = () => {
   const onInputChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     if (isDisabled) return;
     const file = event.target.files?.[0];
+    event.target.value = ""; // Lets the same file be picked again after a failure
     if (!file) return;
     handleFileUpload(file);
   };
@@ -83,23 +85,22 @@ export const AudioUploaderMinimal = () => {
   return (
     <div
       className={cn(
-        "border border-neutral-700/50 rounded-md mx-2 transition-all overflow-hidden",
+        "relative border border-neutral-700/50 rounded-md mx-2 transition-all overflow-hidden has-focus-visible:ring-2 has-focus-visible:ring-white/80",
         isDisabled ? "bg-neutral-800/20 opacity-50" : "bg-neutral-800/30 hover:bg-neutral-800/50",
         isDragging && !isDisabled ? "outline outline-primary-400 outline-dashed" : "outline-none"
       )}
-      id="drop_zone"
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDragEnd={onDragLeave}
       onDrop={onDropEvent}
       title={isDisabled ? "Admin-only mode - only admins can upload" : undefined}
     >
-      <label htmlFor="audio-upload" className={cn("block w-full", isDisabled ? "" : "cursor-pointer")}>
+      <label htmlFor={inputId} className={cn("block w-full", isDisabled ? "" : "cursor-pointer")}>
         <div className="p-3 flex items-center gap-3">
           <div
             className={cn(
               "p-1.5 rounded-md flex-shrink-0",
-              isDisabled ? "bg-neutral-600 text-neutral-400" : "bg-primary-700 text-white"
+              isDisabled ? "bg-neutral-600 text-neutral-400" : "bg-primary-400 text-neutral-950"
             )}
           >
             {isUploading ? <CloudUpload className="h-4 w-4 animate-pulse" /> : <Plus className="h-4 w-4" />}
@@ -110,7 +111,7 @@ export const AudioUploaderMinimal = () => {
             </div>
             {!isUploading && !fileName && (
               <div className={cn("text-xs truncate", isDisabled ? "text-neutral-500" : "text-neutral-400")}>
-                {isDisabled ? "Must be an admin to upload" : "Add music to queue"}
+                {isDisabled ? "Only admins can upload" : "Choose a file or drop it here"}
               </div>
             )}
           </div>
@@ -118,12 +119,12 @@ export const AudioUploaderMinimal = () => {
       </label>
 
       <input
-        id="audio-upload"
+        id={inputId}
         type="file"
         accept="audio/mpeg,audio/mp3,audio/wav,audio/aac,audio/ogg,audio/webm,audio/flac,.mp3,.wav,.m4a,.aac,.ogg,.webm,.flac"
         onChange={onInputChange}
         disabled={isUploading || isDisabled}
-        className="hidden"
+        className="sr-only"
       />
     </div>
   );

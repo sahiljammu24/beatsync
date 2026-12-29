@@ -2,11 +2,7 @@ import { z } from "zod";
 
 export const SearchParamsSchema = z.object({
   q: z.string().min(1, "Query is required"),
-  offset: z
-    .number()
-    .max(1000, "Offset must be less than 1000")
-    .min(0, "Offset must be 0 or greater")
-    .default(0),
+  offset: z.number().max(1000, "Offset must be less than 1000").min(0, "Offset must be 0 or greater").default(0),
 });
 
 export const TrackParamsSchema = z.object({
@@ -66,6 +62,21 @@ export const TrackSchema = z.object({
 });
 export type TrackType = z.infer<typeof TrackSchema>;
 
+export const MAX_IMPORT_SONGS = 50;
+
+export const MatchSongsSchema = z.object({
+  songs: z
+    .array(z.object({ artist: z.string().max(200), title: z.string().min(1).max(200) }))
+    .min(1)
+    .max(MAX_IMPORT_SONGS),
+});
+export type SongType = z.infer<typeof MatchSongsSchema>["songs"][number];
+
+export interface MatchSongsResponseType {
+  matches: (TrackType | null)[]; // same order as the request
+  failed: number; // searches that errored, so "no match" is not certain
+}
+
 export const RawSearchResponseSchema = z.object({
   data: z.object({
     tracks: z.object({
@@ -77,21 +88,11 @@ export const RawSearchResponseSchema = z.object({
   }),
 });
 
-const SearchSuccessResponseSchema = z.object({
-  type: z.literal("success"),
-  response: RawSearchResponseSchema,
+export const YouTubeResultsSchema = z.object({
+  songs: z.array(z.object({ videoId: z.string(), title: z.string(), channel: z.string(), thumbnail: z.string() })),
+  error: z.string().optional(),
 });
-
-const SearchErrorResponseSchema = z.object({
-  type: z.literal("error"),
-  message: z.string(),
-});
-
-export const SearchResponseSchema = z.discriminatedUnion("type", [
-  SearchSuccessResponseSchema,
-  SearchErrorResponseSchema,
-]);
-export type SearchResponseType = z.infer<typeof SearchResponseSchema>;
+export type YouTubeResultsType = z.infer<typeof YouTubeResultsSchema>;
 
 export const StreamResponseSchema = z.object({
   success: z.boolean(),

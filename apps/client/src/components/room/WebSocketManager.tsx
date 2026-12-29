@@ -4,6 +4,7 @@ import { useNtpHeartbeat } from "@/hooks/useNtpHeartbeat";
 import { useWebSocketReconnection } from "@/hooks/useWebSocketReconnection";
 import { IS_DEMO_MODE } from "@/lib/demo";
 import { getUserLocation } from "@/lib/ip";
+import { playLiveFrame, stopSharing } from "@/lib/liveAudio";
 import { getWsUrl } from "@/lib/urls";
 import { useGlobalStore } from "@/store/global";
 import { useRoomStore } from "@/store/room";
@@ -14,15 +15,16 @@ import { useEffect } from "react";
 
 interface WebSocketManagerProps {
   roomId: string;
-  username: string;
 }
 
-export const WebSocketManager = ({ roomId, username }: WebSocketManagerProps) => {
+export const WebSocketManager = ({ roomId }: WebSocketManagerProps) => {
   // Get PostHog client ID
   const { clientId } = useClientId();
 
   // Room state
   const isLoadingRoom = useRoomStore((state) => state.isLoadingRoom);
+  // Only whether there is a name: a rename must not drop the connection
+  const hasName = useRoomStore((state) => !!state.username);
 
   // WebSocket state (message handling lives in @/websocket/registry)
   const setSocket = useGlobalStore((state) => state.setSocket);
@@ -58,6 +60,7 @@ export const WebSocketManager = ({ roomId, username }: WebSocketManagerProps) =>
   const creatorParam = creatorSecret ? `&creator=${encodeURIComponent(creatorSecret)}` : "";
 
   const createConnection = () => {
+    const username = encodeURIComponent(useRoomStore.getState().username ?? "");
     const SOCKET_URL = `${getWsUrl()}?roomId=${roomId}&username=${username}&clientId=${clientId}${adminParam}${creatorParam}`;
     console.log("Creating new WS connection to", SOCKET_URL);
 
@@ -72,6 +75,7 @@ export const WebSocketManager = ({ roomId, username }: WebSocketManagerProps) =>
     }
 
     const ws = new WebSocket(SOCKET_URL);
+    ws.binaryType = "arraybuffer";
 
     setSocket(ws);
 
@@ -123,6 +127,12 @@ export const WebSocketManager = ({ roomId, username }: WebSocketManagerProps) =>
       // Update last message received time for connection health
       useGlobalStore.setState({ lastMessageReceivedTime: Date.now() });
 
+      // Binary frames are live sound; everything else is JSON
+      if (msg.data instanceof ArrayBuffer) {
+        playLiveFrame(msg.data);
+        return;
+      }
+
       const response = WSResponseSchema.parse(JSON.parse(msg.data));
       dispatchWSResponse({ response, context });
     };
@@ -133,7 +143,7 @@ export const WebSocketManager = ({ roomId, username }: WebSocketManagerProps) =>
   // Once room has been loaded and we have clientId, connect to the websocket
   useEffect(() => {
     // Only run this effect once after room is loaded and clientId is available
-    if (isLoadingRoom || !roomId || !username || !clientId) return;
+    if (isLoadingRoom || !roomId || !hasName || !clientId) return;
 
     // Don't create a new connection if we already have one
     if (socket) {
@@ -174,6 +184,7 @@ export const WebSocketManager = ({ roomId, username }: WebSocketManagerProps) =>
     return () => {
       // Runs on unmount and dependency change
       console.log("Running cleanup for WebSocket connection");
+      stopSharing();
 
       window.removeEventListener("pageshow", handlePageShow);
       window.removeEventListener("online", handleOnline);
@@ -193,7 +204,7 @@ export const WebSocketManager = ({ roomId, username }: WebSocketManagerProps) =>
     };
     // Not including socket in the dependency array because it will trigger the close when it's set
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isLoadingRoom, roomId, username, clientId]);
+  }, [isLoadingRoom, roomId, hasName, clientId]);
 
   return null; // This is a non-visual component
 };

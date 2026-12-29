@@ -127,6 +127,29 @@ describe("handleClose", () => {
     expect(event.event.clients[0].clientId).toBe("client-3");
   });
 
+  it("should keep a reconnected client when its superseded socket closes late", () => {
+    // Same clientId reconnects (React StrictMode remount, network flap) before the old close lands
+    const oldWs = createMockWs({ clientId: "client-1", roomId: ROOM_ID });
+    const newWs = createMockWs({ clientId: "client-1", roomId: ROOM_ID });
+
+    handleOpen(oldWs, server);
+    handleOpen(newWs, server);
+    broadcastMessages = [];
+    handleClose(oldWs, server);
+    clock.tick(501);
+
+    const room = globalManager.getRoom(ROOM_ID)!;
+    expect(room.getClients().map((c) => c.clientId)).toEqual(["client-1"]);
+    expect(room.hasActiveConnections()).toBe(true);
+
+    const clientChangeMsg = broadcastMessages.find(
+      (m) => m.message.type === "ROOM_EVENT" && m.message.event.type === "CLIENT_CHANGE"
+    );
+    if (clientChangeMsg?.message.type !== "ROOM_EVENT" || clientChangeMsg.message.event.type !== "CLIENT_CHANGE")
+      throw new Error("expected a CLIENT_CHANGE broadcast");
+    expect(clientChangeMsg.message.event.clients.map((c) => c.clientId)).toEqual(["client-1"]);
+  });
+
   it("should not schedule cleanup when other clients remain", () => {
     const ws1 = createMockWs({ clientId: "client-1", roomId: ROOM_ID });
     const ws2 = createMockWs({ clientId: "client-2", roomId: ROOM_ID });

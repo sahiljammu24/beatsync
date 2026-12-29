@@ -1,4 +1,5 @@
 import { ChatMessageType } from "@beatsync/shared";
+import { useState } from "react";
 import { create } from "zustand";
 
 interface ChatState {
@@ -45,3 +46,11 @@ export const useChatStore = create<ChatState>((set) => ({
     });
   },
 }));
+
+/** True when messages arrived while the chat was closed. */
+export const useUnreadChat = (isOpen: boolean) => {
+  const newestId = useChatStore((state) => state.newestId);
+  const [seenId, setSeenId] = useState(newestId);
+  if (isOpen && seenId !== newestId) setSeenId(newestId);
+  return !isOpen && newestId > seenId;
+};

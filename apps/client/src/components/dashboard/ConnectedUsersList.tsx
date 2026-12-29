@@ -2,7 +2,7 @@
 import { useClientId } from "@/hooks/useClientId";
 import { useGlobalStore } from "@/store/global";
 import { TooltipPortal } from "@radix-ui/react-tooltip";
-import { Navigation, Users } from "lucide-react";
+import { Info, Users } from "lucide-react";
 import { useMemo } from "react";
 import { Badge } from "../ui/badge";
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from "../ui/tooltip";
@@ -30,18 +30,20 @@ export const ConnectedUsersList = () => {
     <TooltipProvider>
       <div className="">
         <div className="flex items-center justify-between px-4 pt-3">
-          <div className="flex items-center gap-2 text-neutral-500">
+          <div className="flex items-center gap-2 text-neutral-300">
             <Users className="h-3.5 w-3.5" />
-            <h2 className="text-xs font-medium uppercase tracking-wider">Connected Users</h2>
+            <h2 className="text-sm font-medium">People in this room</h2>
           </div>
           <div className="flex items-center gap-2">
             <Tooltip delayDuration={300}>
               <TooltipTrigger asChild>
-                <Navigation className="h-3 w-3 text-muted-foreground hover:text-foreground transition-colors" />
+                <button type="button" aria-label="About locations">
+                  <Info className="size-3.5 text-muted-foreground hover:text-foreground transition-colors" />
+                </button>
               </TooltipTrigger>
               <TooltipPortal>
                 <TooltipContent side="top" className="max-w-xs">
-                  <div className="text-xs font-mono p-2">
+                  <div className="text-xs p-1">
                     Locations are estimated from IP addresses using public geolocation databases. Accuracy varies by
                     region.
                   </div>
@@ -54,7 +56,7 @@ export const ConnectedUsersList = () => {
 
         <div className="px-4 pb-3">
           {clients.length === 0 ? (
-            <div className="text-center py-8 text-neutral-500 text-xs">No other users connected</div>
+            <div className="text-center py-8 text-neutral-500 text-xs">No one else is here yet</div>
           ) : (
             <div className="space-y-2">
               {/* List of connected users - Constrained height */}

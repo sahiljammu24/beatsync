@@ -1,22 +1,42 @@
-import { motion } from "motion/react";
+import { Maximize2, Minimize2 } from "lucide-react";
+import { ReactNode } from "react";
 import { Player } from "../room/Player";
 import { GlobalVolumeControl } from "./GlobalVolumeControl";
-import { NudgeControl } from "./NudgeControl";
+import { MetronomeSound } from "./Metronome";
 
-export const Bottom = () => {
+interface BottomProps {
+  children?: ReactNode;
+  isFullScreen?: boolean;
+  onToggleFullScreen?: () => void;
+}
+
+export const Bottom = ({ children, isFullScreen, onToggleFullScreen }: BottomProps) => {
+  const label = isFullScreen ? "Exit full screen" : "Full screen";
   return (
-    <motion.div className="flex-shrink-0 border-t border-neutral-800/50 bg-neutral-900/10 backdrop-blur-lg p-4 pb-safe-plus-4 shadow-[0_-5px_15px_rgba(0,0,0,0.1)] z-10 relative">
+    <div className="relative z-10 shrink-0 border-t border-neutral-800 bg-neutral-950 p-4 pb-safe-plus-4">
+      <MetronomeSound />
       <div className="flex items-center justify-between max-w-7xl mx-auto">
-        <div className="hidden lg:block absolute left-6">
-          <NudgeControl />
-        </div>
-        <div className="flex-1 max-w-3xl mx-auto">
+        <div className="min-w-0 flex-1 max-w-3xl mx-auto">
           <Player />
         </div>
-        <div className="hidden lg:block absolute right-6">
-          <GlobalVolumeControl />
+        <div className="absolute top-2 right-2 flex items-center gap-2 lg:top-auto lg:right-6">
+          <div className="hidden lg:block">
+            <GlobalVolumeControl />
+          </div>
+          {onToggleFullScreen && (
+            <button
+              type="button"
+              aria-label={label}
+              title={label}
+              onClick={onToggleFullScreen}
+              className="cursor-pointer rounded-md p-2.5 text-neutral-400 transition-colors hover:text-white"
+            >
+              {isFullScreen ? <Minimize2 className="size-4" /> : <Maximize2 className="size-4" />}
+            </button>
+          )}
         </div>
       </div>
-    </motion.div>
+      {children}
+    </div>
   );
 };

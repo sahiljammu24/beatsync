@@ -1,19 +1,11 @@
 import { cn, extractFileNameFromUrl, formatTime } from "@/lib/utils";
 import { AudioSourceState, useGlobalStore } from "@/store/global";
-import { sendWSRequest } from "@/utils/ws";
-import { ClientActionEnum } from "@beatsync/shared";
+import { removeTrack } from "@/store/removeTrack";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import {
-  AlertCircle,
-  GripVertical,
-  Loader2,
-  MinusIcon,
-  // MoreHorizontal, // Keeping for potential future use
-  Pause,
-  Play,
-} from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { AlertCircle, GripVertical, Loader2, MessageCircle, Pause, Play, X } from "lucide-react";
+import { motion } from "motion/react";
+import { Artwork } from "./Artwork";
 
 export const QueueSortableItem = ({
   id,
@@ -31,6 +23,7 @@ export const QueueSortableItem = ({
   const changeAudioSource = useGlobalStore((state) => state.changeAudioSource);
   const broadcastPlay = useGlobalStore((state) => state.broadcastPlay);
   const broadcastPause = useGlobalStore((state) => state.broadcastPause);
+  const sendChatMessage = useGlobalStore((state) => state.sendChatMessage);
   const isPlaying = useGlobalStore((state) => state.isPlaying);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
 
@@ -43,10 +36,9 @@ export const QueueSortableItem = ({
   const isPlayingThis = isSelected && isPlaying;
   const isLoading = sourceState.status === "loading";
   const isError = sourceState.status === "error";
+  const name = extractFileNameFromUrl(sourceState.source.url);
 
   const handleItemClick = (sourceState: AudioSourceState) => {
-    if (!canMutate) return;
-
     // Don't allow interaction with loading or error tracks
     if (sourceState.status === "loading") {
       // Could show a toast here if desired
@@ -58,6 +50,10 @@ export const QueueSortableItem = ({
     }
 
     const source = sourceState.source;
+    if (!canMutate) {
+      if (!isPlayingThis) sendChatMessage(name, source.url);
+      return;
+    }
     if (source.url === selectedAudioUrl) {
       if (isPlaying) {
         broadcastPause();
@@ -71,7 +67,7 @@ export const QueueSortableItem = ({
   };
 
   return (
-    <div ref={setNodeRef} style={style} {...attributes}>
+    <div ref={setNodeRef} style={style}>
       <motion.div
         key={sourceState.source.url}
         layout
@@ -125,9 +121,9 @@ export const QueueSortableItem = ({
               }
         }
         className={cn(
-          "flex items-center pl-2 pr-4 py-3 rounded-md group transition-colors select-none",
-          isSelected ? "text-white hover:bg-neutral-700/20" : "text-neutral-300 hover:bg-neutral-700/20",
-          !canMutate && "text-white/50",
+          "flex min-h-14 items-center rounded-lg py-1.5 pr-3 pl-1 group transition-colors select-none",
+          isSelected ? "bg-primary-400/15 text-white" : "text-neutral-200",
+          (canMutate || !isPlayingThis) && "cursor-pointer hover:bg-white/10",
           (isLoading || isError) && "opacity-60 cursor-not-allowed",
           isDragging && "bg-neutral-700/20"
         )}
@@ -135,109 +131,71 @@ export const QueueSortableItem = ({
       >
         {/* Drag handle - only shown for users who can mutate */}
         {canMutate && (
-          <motion.div
+          <button
+            type="button"
+            {...attributes}
             {...listeners}
-            className="p-1"
-            initial={{ opacity: 0.25 }}
-            animate={{ opacity: isDragging ? 1 : 0.25 }}
-            whileHover={{ opacity: 1 }}
-            style={{ cursor: "grab", touchAction: "none" }}
+            aria-label={`Move ${name}`}
+            title="Drag to reorder"
+            onClick={(e) => e.stopPropagation()}
+            className="cursor-grab touch-none rounded p-2 text-neutral-500 hover:text-white focus-visible:text-white"
           >
             <GripVertical className="size-4" />
-          </motion.div>
+          </button>
         )}
 
-        {/* Track number / Play icon */}
-        <div className="w-6 h-6 flex-shrink-0 flex items-center justify-center relative cursor-default select-none">
-          <AnimatePresence mode="wait">
-            {isLoading ? (
-              <motion.div
-                key="loading"
-                initial={{ opacity: 0 }}
-                animate={{ opacity: 1 }}
-                exit={{
-                  opacity: 0,
-                  transition: {
-                    duration: 0.3,
-                    ease: "easeOut",
-                  },
-                }}
-                className="absolute inset-0 flex items-center justify-center"
-              >
-                <Loader2 className="size-4 animate-spin text-neutral-400" />
-              </motion.div>
-            ) : isError ? (
-              <motion.div
-                key="error"
-                initial={{ opacity: 0 }}
-                animate={{
-                  opacity: 1,
-                  transition: {
-                    duration: 0.3,
-                    ease: "easeOut",
-                  },
-                }}
-                className="absolute inset-0 flex items-center justify-center"
-              >
+        {/* Cover, with the song's state on top */}
+        <div className="relative shrink-0 overflow-hidden rounded-md">
+          <Artwork url={sourceState.source.url} />
+          {isLoading || isError ? (
+            <div className="absolute inset-0 flex items-center justify-center bg-neutral-950/70">
+              {isLoading ? (
+                <Loader2 className="size-4 animate-spin text-white" />
+              ) : (
                 <AlertCircle className="size-4 text-red-400" />
-              </motion.div>
-            ) : (
-              <motion.div
-                key="loaded"
-                initial={{ opacity: 0 }}
-                animate={{
-                  opacity: 1,
-                  transition: {
-                    duration: 0.3,
-                    ease: "easeOut",
-                  },
-                }}
-                className="absolute inset-0"
-              >
-                {/* Play/Pause button (shown on hover) */}
-                <button className="text-white text-sm hover:scale-110 transition-transform w-full h-full flex items-center justify-center absolute inset-0 opacity-0 group-hover:opacity-100 select-none">
-                  {isSelected && isPlaying ? (
-                    <Pause className="fill-current size-3.5 stroke-1" />
+              )}
+            </div>
+          ) : (
+            <>
+              {isPlayingThis && (
+                <div className="absolute inset-0 flex items-center justify-center bg-neutral-950/70">
+                  <div className="flex size-4 items-end justify-center gap-[2px]">
+                    <div className="h-[40%] w-[3px] bg-primary-400 animate-sound-wave-1 motion-reduce:animate-none" />
+                    <div className="h-[80%] w-[3px] bg-primary-400 animate-sound-wave-2 motion-reduce:animate-none" />
+                    <div className="h-[60%] w-[3px] bg-primary-400 animate-sound-wave-3 motion-reduce:animate-none" />
+                  </div>
+                </div>
+              )}
+              {(canMutate || !isPlayingThis) && (
+                <button
+                  type="button"
+                  aria-label={`${!canMutate ? "Ask an admin to play" : isPlayingThis ? "Pause" : "Play"} ${name}`}
+                  className="absolute inset-0 flex cursor-pointer items-center justify-center bg-neutral-950/80 text-white opacity-0 transition-opacity group-hover:opacity-100 focus-visible:opacity-100"
+                >
+                  {!canMutate ? (
+                    <MessageCircle className="size-4" />
+                  ) : isPlayingThis ? (
+                    <Pause className="size-4 fill-current stroke-1" />
                   ) : (
-                    <Play className="fill-current size-3.5" />
+                    <Play className="size-4 fill-current" />
                   )}
                 </button>
-
-                {/* Playing indicator or track number (hidden on hover) */}
-                <div className="w-full h-full flex items-center justify-center group-hover:opacity-0 select-none">
-                  {isPlayingThis ? (
-                    <div className="flex items-end justify-center h-4 w-4 gap-[2px]">
-                      <div className="bg-primary-500 w-[2px] h-[40%] animate-[sound-wave-1_1.2s_ease-in-out_infinite]"></div>
-                      <div className="bg-primary-500 w-[2px] h-[80%] animate-[sound-wave-2_1.4s_ease-in-out_infinite]"></div>
-                      <div className="bg-primary-500 w-[2px] h-[60%] animate-[sound-wave-3_1s_ease-in-out_infinite]"></div>
-                    </div>
-                  ) : (
-                    <span
-                      className={cn(
-                        "text-sm group-hover:opacity-0 select-none",
-                        isSelected ? "text-primary-400" : "text-neutral-400"
-                      )}
-                    >
-                      {index + 1}
-                    </span>
-                  )}
-                </div>
-              </motion.div>
-            )}
-          </AnimatePresence>
+              )}
+            </>
+          )}
         </div>
 
         {/* Track name */}
         <div className="flex-grow min-w-0 ml-3 select-none">
           <div
             className={cn(
-              "font-medium text-sm truncate select-none",
+              "line-clamp-2 text-sm font-medium wrap-anywhere select-none xl:line-clamp-1",
               isSelected && !isLoading ? "text-primary-400" : "",
               isError && "text-red-400",
               isLoading && "opacity-60"
             )}
           >
-            {extractFileNameFromUrl(sourceState.source.url)}
+            {name}
             {isError && sourceState.error && <span className="text-xs text-red-400 ml-2">({sourceState.error})</span>}
           </div>
         </div>
@@ -261,77 +219,23 @@ export const QueueSortableItem = ({
               >
                 {formatTime(getAudioDuration({ url: sourceState.source.url }))}
               </motion.span>
-            ) : (
-              <motion.span
-                key="placeholder"
-                className="text-neutral-700"
-                initial={{ opacity: 0, scale: 0.98 }}
-                animate={{ opacity: 1, scale: 1 }}
-                exit={{ opacity: 0, scale: 0.98 }}
-                transition={{ duration: 0.3, ease: "easeOut" }}
-              >
-                --:--
-              </motion.span>
-            )}
+            ) : null}
           </motion.div>
 
           {/* Direct delete button */}
           {canMutate && (
             <button
-              className="p-1 rounded-full text-neutral-500 hover:text-red-400 transition-colors hover:scale-110 duration-150 focus:outline-none focus:text-red-400 focus:scale-110"
+              aria-label={`Remove ${name}`}
+              title="Remove from queue"
+              className="p-2.5 -mr-2 rounded-full text-neutral-500 hover:text-red-400 transition-colors duration-150 cursor-pointer focus-visible:text-red-400"
               onClick={(e) => {
                 e.stopPropagation();
-                const socket = useGlobalStore.getState().socket;
-                if (!socket) return;
-                sendWSRequest({
-                  ws: socket,
-                  request: {
-                    type: ClientActionEnum.enum.DELETE_AUDIO_SOURCES,
-                    urls: [sourceState.source.url],
-                  },
-                });
+                removeTrack(sourceState.source.url);
               }}
             >
-              <MinusIcon className="size-4" />
+              <X className="size-4" />
             </button>
           )}
-
-          {/* Dropdown for re-uploading - Commented out for potential future use */}
-          {/* <DropdownMenu>
-          <DropdownMenuTrigger
-            asChild
-            onClick={(e) => e.stopPropagation()}
-          >
-            <button className="p-1 rounded-full text-neutral-500 hover:text-white transition-colors hover:scale-110 duration-150 focus:outline-none focus:text-white focus:scale-110">
-              <MoreHorizontal className="size-4" />
-            </button>
-          </DropdownMenuTrigger>
-          <DropdownMenuContent
-            side="top"
-            align="center"
-            onClick={(e) => e.stopPropagation()}
-          >
-            {canMutate && (
-              <DropdownMenuItem
-                className="flex items-center gap-2 cursor-pointer text-sm"
-                onClick={() => {
-                  const socket = useGlobalStore.getState().socket;
-                  if (!socket) return;
-                  sendWSRequest({
-                    ws: socket,
-                    request: {
-                      type: ClientActionEnum.enum
-                        .DELETE_AUDIO_SOURCES,
-                      urls: [sourceState.source.url],
-                    },
-                  });
-                }}
-              >
-                <span>Remove from queue</span>
-              </DropdownMenuItem>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu> */}
         </div>
       </motion.div>
     </div>

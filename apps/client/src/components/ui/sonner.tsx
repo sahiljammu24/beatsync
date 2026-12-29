@@ -11,16 +11,20 @@ const Toaster = ({ ...props }: ToasterProps) => {
       theme={theme as ToasterProps["theme"]}
       className="toaster group"
       position="top-right"
+      // Below the room header, so Invite stays reachable
+      offset={{ top: 64 }}
+      mobileOffset={{ top: 60 }}
+      // Inline, because sonner's own stylesheet beats Tailwind classes
+      style={
+        {
+          "--normal-bg": "var(--color-neutral-800)",
+          "--normal-text": "var(--color-neutral-50)",
+          "--normal-border": "var(--color-neutral-700)",
+          fontFamily: "inherit",
+        } as React.CSSProperties
+      }
       toastOptions={{
-        classNames: {
-          toast:
-            "group toast group-[.toaster]:bg-neutral-800 group-[.toaster]:text-neutral-100 group-[.toaster]:border group-[.toaster]:border-neutral-700/50 group-[.toaster]:rounded-md group-[.toaster]:shadow-md group-[.toaster]:p-3 group-[.toaster]:text-sm",
-          description: "group-[.toast]:text-neutral-400 group-[.toast]:text-xs",
-          actionButton:
-            "group-[.toast]:bg-primary group-[.toast]:text-primary-foreground group-[.toast]:px-3 group-[.toast]:py-1 group-[.toast]:rounded-md group-[.toast]:text-xs group-[.toast]:font-medium hover:group-[.toast]:bg-primary/90",
-          cancelButton:
-            "group-[.toast]:bg-neutral-700 group-[.toast]:text-neutral-300 group-[.toast]:px-3 group-[.toast]:py-1 group-[.toast]:rounded-md group-[.toast]:text-xs group-[.toast]:font-medium hover:group-[.toast]:bg-neutral-600",
-        },
+        actionButtonStyle: { background: "var(--primary)", color: "var(--primary-foreground)" },
       }}
       {...props}
     />

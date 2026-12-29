@@ -49,18 +49,18 @@ export const SpatialGainMeter = () => {
   // Format gain value as percentage
   const gainPercentage = Math.round(gainValue * 100);
 
-  // Get color based on gain value using smooth interpolation - neutral gray to green
+  // Get color based on gain value using smooth interpolation - panel gray to lamp
   const getColor = () => {
-    if (gainValue >= 0.9) return "#22c55e"; // green-500
-    if (gainValue >= 0.7) return "#4ade80"; // green-400
-    if (gainValue >= 0.5) return "#86efac"; // green-300
-    if (gainValue >= 0.3) return "#a3a3a3"; // neutral-400
-    return "#737373"; // neutral-500
+    if (gainValue >= 0.9) return "var(--color-primary-400)";
+    if (gainValue >= 0.7) return "var(--color-primary-300)";
+    if (gainValue >= 0.5) return "var(--color-primary-200)";
+    if (gainValue >= 0.3) return "var(--color-neutral-400)";
+    return "var(--color-neutral-500)";
   };
 
   return (
     <div className="flex items-center w-full">
-      <div className="text-xs font-mono text-neutral-400 pr-2.5">{gainPercentage}%</div>
+      <div className="text-xs tabular-nums text-neutral-400 pr-2.5">{gainPercentage}%</div>
 
       {/* Visual gain meter */}
       <div className="relative h-3 w-full bg-neutral-800/60 rounded-full overflow-hidden flex items-center px-0.5">

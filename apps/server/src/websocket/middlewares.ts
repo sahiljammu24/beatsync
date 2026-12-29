@@ -31,13 +31,18 @@ export const requireRoomAdmin = (ws: ServerWebSocket<WSData>): { room: RoomManag
   return { room };
 };
 
-export const requireCanMutate = (ws: ServerWebSocket<WSData>): { room: RoomManager } => {
+export const getCanMutate = (ws: ServerWebSocket<WSData>): { room: RoomManager; canMutate: boolean } => {
   const { room } = requireRoom(ws);
   const client = room.getClient(ws.data.clientId);
   if (!client) throw new Error(`Client ${ws.data.clientId} does not exist in room ${ws.data.roomId}`);
 
   const canMutate =
     room.getPlaybackControlsPermissions() === PlaybackControlsPermissionsEnum.enum.EVERYONE || client.isAdmin;
+  return { room, canMutate };
+};
+
+export const requireCanMutate = (ws: ServerWebSocket<WSData>): { room: RoomManager } => {
+  const { room, canMutate } = getCanMutate(ws);
 
   if (!canMutate) {
     throw new Error(`Client ${ws.data.clientId} does not have permission to mutate in room ${ws.data.roomId}`);

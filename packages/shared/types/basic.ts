@@ -27,5 +27,7 @@ export const ChatMessageSchema = z.object({
   timestamp: z.number(),
   countryCode: z.string().optional(),
   isCreator: z.boolean().default(false),
+  videoId: z.string().optional(), // Set when the message asks an admin for this YouTube song; text is its title
+  songUrl: z.string().optional(), // Set when the message asks an admin to play this song from the queue
 });
 export type ChatMessageType = z.infer<typeof ChatMessageSchema>;

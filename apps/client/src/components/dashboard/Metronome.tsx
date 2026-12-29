@@ -24,11 +24,11 @@ export function getKickBuffer(ctx: AudioContext): Promise<AudioBuffer> {
   return kickBufferPromise;
 }
 
-export const MetronomeButton = () => {
-  const toggleMetronome = useGlobalStore((state) => state.toggleMetronome);
+/** Plays the clicks. Mount once per page, so they keep going whatever panel is open. */
+export const MetronomeSound = () => {
   const kickBufferRef = useRef<AudioBuffer | null>(null);
 
-  const { isMetronomeActive, isSynced } = useBeatTiming({
+  const { isSynced } = useBeatTiming({
     onBeat: useCallback((delayMs: number) => {
       const buffer = kickBufferRef.current;
       if (!buffer) return;
@@ -61,20 +61,26 @@ export const MetronomeButton = () => {
     };
   }, [isSynced]);
 
-  if (!isSynced) return null;
+  return null;
+};
+
+export const MetronomeButton = () => {
+  const toggleMetronome = useGlobalStore((state) => state.toggleMetronome);
+  const isMetronomeActive = useGlobalStore((state) => state.isMetronomeActive);
 
   return (
     <button
       className={cn(
-        "text-[10px] font-mono px-2 py-0.5 rounded transition-colors cursor-pointer flex items-center gap-1",
+        "shrink-0 text-xs px-3 h-8 rounded-full transition-colors cursor-pointer flex items-center gap-1",
         isMetronomeActive
-          ? "bg-white text-black"
-          : "text-neutral-500 bg-neutral-800 hover:bg-neutral-700 hover:text-neutral-300"
+          ? "bg-primary text-primary-foreground"
+          : "text-neutral-300 bg-neutral-800 hover:bg-neutral-700 hover:text-white"
       )}
+      aria-pressed={isMetronomeActive}
       onClick={toggleMetronome}
     >
       <MetronomeIcon className="h-3 w-3" />
-      {isMetronomeActive ? "stop" : "metronome"}
+      {isMetronomeActive ? "Stop clicks" : "Play clicks"}
     </button>
   );
 };

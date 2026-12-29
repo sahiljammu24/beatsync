@@ -20,7 +20,14 @@ import type {
   RoomType,
   WSBroadcastType,
 } from "@beatsync/shared";
-import { ChatMessageSchema, ClientDataSchema, epochNow, LOW_PASS_CONSTANTS, NTP_CONSTANTS } from "@beatsync/shared";
+import {
+  ChatMessageSchema,
+  ClientDataSchema,
+  epochNow,
+  getYouTubeId,
+  LOW_PASS_CONSTANTS,
+  NTP_CONSTANTS,
+} from "@beatsync/shared";
 import { AudioSourceSchema, GRID } from "@beatsync/shared/types/basic";
 import type { SendLocationSchema } from "@beatsync/shared/types/WSRequest";
 import type { ServerWebSocket } from "bun";
@@ -123,6 +130,7 @@ export class RoomManager {
   private globalVolume = 1.0;
   private lowPassFreq: number = LOW_PASS_CONSTANTS.MAX_FREQ; // Default bypassed (full spectrum)
   private isMetronomeEnabled = false;
+  private liveStreamerId: string | null = null;
   // Map of trackId to job status
   private activeStreamJobs = new Map<string, { status: string }>();
   private chatManager: ChatManager;
@@ -185,7 +193,8 @@ export class RoomManager {
 
     // Store pending play state
     this.pendingPlay = {
-      clientsLoaded: new Set([initiatorClientId]),
+      // A YouTube song has to load on the device that pressed play as well
+      clientsLoaded: new Set(getYouTubeId(audioSource.url) ? [] : [initiatorClientId]),
       timeout,
       playAction,
       initiatorClientId,
@@ -342,8 +351,6 @@ export class RoomManager {
 
     // Restore some specific fields.
     if (cachedClient) {
-      // Don't overwrite creator's username — it was set by the server
-      if (!ws.data.isCreator) clientData.username = cachedClient.username;
       clientData.location = cachedClient.location;
       if (!IS_DEMO_MODE) clientData.isAdmin = cachedClient.isAdmin;
       clientData.joinedAt = cachedClient.joinedAt;
@@ -375,7 +382,10 @@ export class RoomManager {
   /**
    * Remove a client from the room
    */
-  removeClient(clientId: string): void {
+  removeClient(clientId: string, ws?: ServerWebSocket<WSData>): void {
+    // A superseded socket closing after the same client reconnected must not evict the live one
+    if (ws && this.wsConnections.get(clientId) !== ws) return;
+
     // Only remove from wsConnections, keep clientData for rejoin scenarios
     this.wsConnections.delete(clientId);
     if (this.demoAudioReadyClients.delete(clientId)) {
@@ -432,6 +442,11 @@ export class RoomManager {
     if (!client) return;
     client.isAdmin = isAdmin;
     this.clientData.set(targetClientId, client);
+  }
+
+  setUsername(clientId: string, username: string): void {
+    const client = this.clientData.get(clientId);
+    if (client) client.username = username;
   }
 
   setPlaybackControls(permissions: z.infer<typeof PlaybackControlsPermissionsEnum>): void {
@@ -567,13 +582,23 @@ export class RoomManager {
   /**
    * Add a chat message to the room
    */
-  addChatMessage({ clientId, text }: { clientId: string; text: string }): ChatMessageType {
+  addChatMessage({
+    clientId,
+    text,
+    videoId,
+    songUrl,
+  }: {
+    clientId: string;
+    text: string;
+    videoId?: string;
+    songUrl?: string;
+  }): ChatMessageType {
     const client = this.clientData.get(clientId);
     if (!client) {
       throw new Error(`Client ${clientId} not found in room ${this.roomId}`);
     }
 
-    return this.chatManager.addMessage({ client, text });
+    return this.chatManager.addMessage({ client, text, videoId, songUrl });
   }
 
   /**
@@ -785,6 +810,16 @@ export class RoomManager {
         },
       },
     });
+  }
+
+  /** Who is sharing live sound. Someone who left no longer counts. */
+  getLiveStreamerId(): string | null {
+    return this.getClients().some((client) => client.clientId === this.liveStreamerId) ? this.liveStreamerId : null;
+  }
+
+  /** The first admin to start keeps the slot until they leave or any admin stops it. */
+  setLiveAudio(clientId: string, active: boolean): void {
+    this.liveStreamerId = active ? (this.getLiveStreamerId() ?? clientId) : null;
   }
 
   getIsMetronomeEnabled(): boolean {

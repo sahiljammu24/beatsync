@@ -1,7 +1,7 @@
 // 1:1 Private WS Responses
 import { z } from "zod";
 import { ScheduledActionSchema, ServerActionEnum } from "./WSBroadcast";
-import { SearchResponseSchema } from "./provider";
+import { YouTubeResultsSchema } from "./provider";
 
 const NTPResponseMessageSchema = z.object({
   type: z.literal(ServerActionEnum.enum.NTP_RESPONSE),
@@ -16,7 +16,7 @@ export type NTPResponseMessageType = z.infer<typeof NTPResponseMessageSchema>;
 
 export const MusicSearchResponseSchema = z.object({
   type: z.literal(ServerActionEnum.enum.SEARCH_RESPONSE),
-  response: SearchResponseSchema,
+  response: YouTubeResultsSchema,
 });
 export type MusicSearchResponseType = z.infer<typeof MusicSearchResponseSchema>;
 
@@ -26,10 +26,17 @@ const LivenessPingMessageSchema = z.object({
   type: z.literal(ServerActionEnum.enum.LIVENESS_PING),
 });
 
+const YouTubeNoticeMessageSchema = z.object({
+  type: z.literal(ServerActionEnum.enum.YOUTUBE_NOTICE),
+  ok: z.boolean(),
+  message: z.string(),
+});
+
 export const WSUnicastSchema = z.discriminatedUnion("type", [
   NTPResponseMessageSchema,
   ScheduledActionSchema,
   MusicSearchResponseSchema,
   LivenessPingMessageSchema,
+  YouTubeNoticeMessageSchema,
 ]);
 export type WSUnicastType = z.infer<typeof WSUnicastSchema>;

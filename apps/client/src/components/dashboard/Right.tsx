@@ -1,41 +1,41 @@
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import { MessageCircle, Rotate3D } from "lucide-react";
+import { useUnreadChat } from "@/store/chat";
+import { MessageCircle, SlidersHorizontal } from "lucide-react";
+import { useState } from "react";
 import { ScrollArea } from "../ui/scroll-area";
-import { Separator } from "../ui/separator";
 import { Chat } from "./right/Chat";
 import { SpatialAudio } from "./right/SpatialAudio";
 
+export const UnreadDot = () => (
+  <span className="absolute top-1 left-1/2 ml-2.5 size-2 rounded-full bg-primary-400">
+    <span className="sr-only">New messages</span>
+  </span>
+);
+
 export const Right = () => {
+  const [tab, setTab] = useState("chat");
+  const hasUnreadChat = useUnreadChat(tab === "chat");
+
   return (
-    <div className="w-full lg:w-80 lg:flex-shrink-0 border-l border-neutral-800/50 bg-neutral-900/50 backdrop-blur-md flex flex-col h-full">
-      <Tabs defaultValue="chat" className="flex flex-col h-full">
-        <div className="p-2 pb-0 flex-shrink-0">
-          <TabsList className="bg-neutral-900 w-full">
-            <TabsTrigger value="chat" className="flex-1">
-              <MessageCircle className="h-3.5 w-3.5 mr-1.5" />
+    <div className="flex h-full w-80 shrink-0 flex-col border-l border-neutral-800 bg-neutral-900">
+      <Tabs value={tab} onValueChange={setTab} className="flex h-full flex-col">
+        <div className="shrink-0 border-b border-neutral-800 p-2">
+          <TabsList className="w-full bg-neutral-800">
+            <TabsTrigger value="chat" className="relative">
+              <MessageCircle className="size-3.5" />
               Chat
+              {hasUnreadChat && <UnreadDot />}
             </TabsTrigger>
-            <TabsTrigger value="spatial" className="flex-1">
-              <Rotate3D className="h-3.5 w-3.5 mr-1.5" />
-              Spatial
+            <TabsTrigger value="sound">
+              <SlidersHorizontal className="size-3.5" />
+              Sound
             </TabsTrigger>
           </TabsList>
         </div>
-        <div className="relative">
-          <Separator className="bg-neutral-800/50" />
-          {/* <div
-            className="
-              pointer-events-none
-              absolute left-0 right-0 top-full h-3
-              bg-gradient-to-b from-neutral-900/80 to-transparent
-              transition-opacity duration-300
-            "
-          /> */}
-        </div>
-        <TabsContent value="chat" className="flex-1 overflow-hidden h-full">
+        <TabsContent value="chat" className="h-full flex-1 overflow-hidden">
           <Chat />
         </TabsContent>
-        <TabsContent value="spatial" className="flex-1 overflow-auto h-full">
+        <TabsContent value="sound" className="h-full flex-1 overflow-auto">
           <ScrollArea className="h-full">
             <SpatialAudio />
           </ScrollArea>

@@ -1,159 +1,110 @@
 "use client";
-import { cn } from "@/lib/utils";
+import { getInviteUrl, getShareTargets } from "@/lib/urls";
 import { useRoomStore } from "@/store/room";
-import { Check, Copy, Link, QrCode } from "lucide-react";
-import { AnimatePresence, motion } from "motion/react";
+import { Check, Copy, Share, UserPlus } from "lucide-react";
 import QRCodeLib from "qrcode";
-import { useEffect, useState } from "react";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "../ui/dialog";
-import { Separator } from "../ui/separator";
+import { useEffect, useRef, useState } from "react";
+import { toast } from "sonner";
+import { Button } from "../ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "../ui/dialog";
 
-const IS_SECURE_CONTEXT = typeof window !== "undefined" && window.isSecureContext;
+const CAN_SHARE = typeof navigator !== "undefined" && "share" in navigator;
 
 export const RoomQRCode = () => {
-  const [qrDialogOpen, setQrDialogOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [qrCodeDataUrl, setQrCodeDataUrl] = useState<string>("");
+  const [qrCodeDataUrl, setQrCodeDataUrl] = useState("");
+  const linkRef = useRef<HTMLInputElement>(null);
   const roomId = useRoomStore((state) => state.roomId);
-  const roomUrl = (() => {
-    if (typeof window === "undefined") return "";
-    const url = new URL(window.location.href);
-    url.searchParams.delete("admin");
-    return url.toString();
-  })();
+  const roomUrl = getInviteUrl();
 
-  // Generate QR code when dialog opens
   useEffect(() => {
-    if (qrDialogOpen && roomUrl) {
-      QRCodeLib.toDataURL(
-        roomUrl,
-        {
-          margin: 0,
-          color: {
-            dark: "#ffffff",
-            light: "#00000000", // transparent background
-          },
-          errorCorrectionLevel: "M",
-          scale: 40,
-        },
-        (err, url) => {
-          if (!err) {
-            setQrCodeDataUrl(url);
-          }
-        }
-      );
-    }
-  }, [qrDialogOpen, roomUrl]);
+    if (!isOpen || !roomUrl) return;
+    // Dark on light: many phone cameras can't read an inverted code
+    QRCodeLib.toDataURL(roomUrl, { margin: 0, errorCorrectionLevel: "M", scale: 20 }, (err, url) => {
+      if (!err) setQrCodeDataUrl(url);
+    });
+  }, [isOpen, roomUrl]);
 
-  const handleCopyUrl = async () => {
+  const handleCopy = async () => {
     try {
       await navigator.clipboard.writeText(roomUrl);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
     } catch {
-      // Insecure context — clipboard API unavailable
+      // Plain http pages, such as a phone on the local network, have no clipboard API
+      linkRef.current?.select();
+      if (!document.execCommand("copy")) {
+        toast.error("Couldn't copy. Press and hold the link to copy it.");
+        return;
+      }
+    }
+    setCopied(true);
+    setTimeout(() => setCopied(false), 2000);
+  };
+
+  const handleShare = async () => {
+    try {
+      await navigator.share({ title: `Beatsync room ${roomId}`, url: roomUrl });
+    } catch {
+      // Share sheet dismissed
     }
   };
 
   return (
     <>
-      <button
-        className={cn(
-          "cursor-pointer flex items-center gap-1 text-neutral-400 hover:text-white transition-colors outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-offset-2 focus-visible:ring-offset-neutral-900 rounded-sm"
-        )}
-        onClick={() => setQrDialogOpen(true)}
-        type="button"
-        aria-label="Show room QR code"
-      >
-        <QrCode size={16} />
-        <span className="text-sm font-medium">QR</span>
-      </button>
-      <Dialog open={qrDialogOpen} onOpenChange={setQrDialogOpen}>
-        <DialogContent className="backdrop-blur-md bg-neutral-900/80 border border-neutral-800/60 shadow-xl rounded-xl transition-all duration-200">
-          <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-base font-medium">
-              <QrCode size={18} className="text-neutral-400" />
-              Share Beatsync Room
-            </DialogTitle>
-            {/* <DialogDescription className="text-neutral-400 -mt-1.5 text-left">
-              Scan QR code to join room {roomId}
-            </DialogDescription> */}
+      <Button size="sm" onClick={() => setIsOpen(true)} className="cursor-pointer rounded-full px-4">
+        <UserPlus /> Invite
+      </Button>
+      <Dialog open={isOpen} onOpenChange={setIsOpen}>
+        <DialogContent className="max-h-[calc(100dvh-2rem)] grid-cols-1 gap-5 overflow-y-auto rounded-2xl border-neutral-700 bg-neutral-900 sm:max-w-md">
+          <DialogHeader className="text-left">
+            <DialogTitle>Invite people to this room</DialogTitle>
+            <DialogDescription>
+              {process.env.NEXT_PUBLIC_LAN_HOST
+                ? "This link works for devices on the same Wi-Fi as you."
+                : "Anyone with the link can join and listen."}
+            </DialogDescription>
           </DialogHeader>
-          <Separator className="my-0 bg-neutral-800/50" />
-          <div className="flex flex-col items-center space-y-6 pb-6">
-            {/* Domain and Room Code Display */}
-            <div className="w-full text-center space-y-2">
-              <div className="text-3xl font-semibold text-white">
-                {typeof window !== "undefined" ? window.location.host : "beatsync.gg"}
-              </div>
 
-              <div className="text-3xl font-bold text-white bg-neutral-800/50 border border-neutral-700/50 rounded-lg px-8 py-2 inline-block">
-                {roomId}
-              </div>
+          <div className="flex items-center gap-4 rounded-xl bg-primary-400 p-4 text-neutral-950">
+            <div className="size-32 shrink-0 rounded-lg bg-[#fff] p-2.5 sm:size-36">
+              {qrCodeDataUrl && (
+                // eslint-disable-next-line @next/next/no-img-element -- data URL from QR code generation, not a remote image
+                <img src={qrCodeDataUrl} alt={`QR code for room ${roomId}`} className="size-full" />
+              )}
             </div>
-
-            <div className="relative">
-              <div className="text-neutral-400 text-xs text-center mb-2">OR SCAN</div>
-              <div className="w-full lg:px-8">
-                <div className="w-full h-full" style={{ height: "auto" }}>
-                  {qrCodeDataUrl && (
-                    // eslint-disable-next-line @next/next/no-img-element -- data URL from QR code generation, not a remote image
-                    <img src={qrCodeDataUrl} alt="Room QR Code" className="w-full h-full" />
-                  )}
-                </div>
-              </div>
+            <div className="min-w-0">
+              <p className="text-sm">Scan with a phone camera, or enter the code</p>
+              <p className="mt-2 text-3xl font-bold tabular-nums sm:text-4xl">{roomId}</p>
             </div>
+          </div>
 
-            {/* Copy URL — button on HTTPS, selectable text on HTTP */}
-            {IS_SECURE_CONTEXT ? (
-              <button
-                onClick={handleCopyUrl}
-                className="w-full flex items-center justify-between px-4 py-3 bg-neutral-800/50 hover:bg-neutral-800/70 border border-neutral-700/50 rounded-lg transition-all duration-200 group cursor-pointer"
-              >
-                <div className="flex items-center gap-3">
-                  <div className="text-neutral-400">
-                    <Link size={16} />
-                  </div>
-                  <div className="flex flex-col items-start">
-                    <span className="text-xs text-neutral-500 uppercase tracking-wide">Full URL</span>
-                    <span className="text-sm font-mono text-white truncate max-w-[50vw]">{roomUrl}</span>
-                  </div>
-                </div>
-                <div className="relative w-4 h-4 flex items-center justify-center">
-                  <AnimatePresence mode="wait">
-                    {copied ? (
-                      <motion.div
-                        key="check"
-                        initial={{ scale: 0.8, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.8, opacity: 0 }}
-                        transition={{ duration: 0.1, ease: "easeOut" }}
-                        className="absolute inset-0 flex items-center justify-center"
-                      >
-                        <Check size={16} className="text-green-500" />
-                      </motion.div>
-                    ) : (
-                      <motion.div
-                        key="copy"
-                        initial={{ scale: 0.8, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0.8, opacity: 0 }}
-                        transition={{ duration: 0.1, ease: "easeOut" }}
-                        className="absolute inset-0 flex items-center justify-center text-neutral-400 group-hover:text-white transition-colors"
-                      >
-                        <Copy size={16} />
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              </button>
-            ) : (
-              <div className="w-full px-4 py-3 bg-neutral-800/50 border border-neutral-700/50 rounded-lg">
-                <div className="flex items-center gap-3">
-                  <Link size={16} className="text-neutral-400 shrink-0" />
-                  <span className="text-sm font-mono text-white select-all break-all">{roomUrl}</span>
-                </div>
-              </div>
+          <div className="flex gap-2">
+            <input
+              ref={linkRef}
+              readOnly
+              value={roomUrl}
+              aria-label="Room link"
+              onFocus={(e) => e.target.select()}
+              className="h-11 min-w-0 flex-1 truncate rounded-lg border border-neutral-700 bg-neutral-800 px-3 text-sm text-white outline-none focus-visible:ring-2 focus-visible:ring-white/80"
+            />
+            <Button autoFocus onClick={handleCopy} className="h-11 min-w-28 cursor-pointer rounded-lg">
+              {copied ? <Check /> : <Copy />}
+              <span aria-live="polite">{copied ? "Copied" : "Copy link"}</span>
+            </Button>
+          </div>
+
+          <div className="flex flex-wrap gap-2">
+            {getShareTargets(roomId, roomUrl).map(({ label, href }) => (
+              <Button key={label} asChild variant="secondary" className="h-11 flex-1 rounded-lg">
+                <a href={href} target="_blank" rel="noopener noreferrer">
+                  {label}
+                </a>
+              </Button>
+            ))}
+            {CAN_SHARE && (
+              <Button variant="secondary" onClick={handleShare} className="h-11 flex-1 cursor-pointer rounded-lg">
+                <Share /> More
+              </Button>
             )}
           </div>
         </DialogContent>

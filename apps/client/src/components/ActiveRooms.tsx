@@ -1,9 +1,7 @@
 "use client";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
 import { fetchDiscoverRooms } from "@/lib/api";
-import { generateName } from "@/lib/randomNames";
 import { cn, extractFileNameFromUrl, getOldestClient } from "@/lib/utils";
-import { useRoomStore } from "@/store/room";
 import { useQuery } from "@tanstack/react-query";
 import { ChevronRight, Users2 } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
@@ -11,8 +9,6 @@ import { useRouter } from "next/navigation";
 
 export const ActiveRooms = () => {
   const router = useRouter();
-  const username = useRoomStore((state) => state.username);
-  const setUsername = useRoomStore((state) => state.setUsername);
 
   const { data: discoverRooms } = useQuery({
     queryKey: ["discover-rooms"],
@@ -21,12 +17,6 @@ export const ActiveRooms = () => {
   });
 
   const handleJoinRoom = (roomId: string) => {
-    // Ensure username is set
-    if (!username) {
-      const generatedName = generateName();
-      setUsername(generatedName);
-    }
-
     router.push(`/room/${roomId}`);
   };
 
@@ -36,16 +26,17 @@ export const ActiveRooms = () => {
 
   return (
     <motion.div
-      className="mt-12 w-full max-w-[32rem] mb-32"
+      className="mt-8 w-full"
       initial={{ opacity: 0, y: 10 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ duration: 0.6, delay: 0.4, ease: [0.25, 0.1, 0.25, 1] }}
     >
-      <h3 className="text-xs font-medium text-neutral-500 mb-1.5 uppercase tracking-[0.1em]">Playing Now</h3>
+      <h3 className="text-xs font-medium text-neutral-500 mb-1.5">Playing now</h3>
       <div className="space-y-1">
         <AnimatePresence initial={true}>
           {discoverRooms.map((room, index) => (
-            <motion.div
+            <motion.button
+              type="button"
               key={room.roomId}
               layout
               initial={{ opacity: 0, y: 15 }}
@@ -77,7 +68,7 @@ export const ActiveRooms = () => {
                 },
               }}
               className={cn(
-                "group relative rounded-md p-3 -mx-3",
+                "group relative block w-[calc(100%+1.5rem)] text-left rounded-md p-3 -mx-3",
                 "hover:bg-white/[0.05] transition-colors duration-200 cursor-pointer"
               )}
               onClick={() => handleJoinRoom(room.roomId)}
@@ -127,7 +118,7 @@ export const ActiveRooms = () => {
                   {/* Bottom row: Room ID + avatars */}
                   <div className="flex items-center justify-between">
                     <p className="text-xs text-neutral-500">
-                      <span className="font-mono">{room.roomId}</span>
+                      <span className="tabular-nums">{room.roomId}</span>
                       {(() => {
                         const oldestClient = getOldestClient(room.clients);
                         const city = oldestClient.location?.city;
@@ -150,7 +141,7 @@ export const ActiveRooms = () => {
                     <div className="flex items-center gap-1 pl-2">
                       <div className="flex -space-x-2.5">
                         {room.clients.slice(0, 5).map((client) => (
-                          <Avatar key={client.clientId} className="size-[18px] ring-1 ring-black/60">
+                          <Avatar key={client.clientId} className="size-[18px] ring-1 ring-neutral-950">
                             {client.location?.flagSvgURL ? (
                               <AvatarImage
                                 src={client.location.flagSvgURL}
@@ -174,7 +165,7 @@ export const ActiveRooms = () => {
                 {/* Arrow */}
                 <ChevronRight className="w-4 h-4 text-neutral-600 group-hover:text-neutral-400 transition-colors flex-shrink-0" />
               </div>
-            </motion.div>
+            </motion.button>
           ))}
         </AnimatePresence>
       </div>

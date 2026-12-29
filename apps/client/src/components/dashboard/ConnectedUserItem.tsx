@@ -1,14 +1,19 @@
 "use client";
 import { useIsMobile } from "@/hooks/useIsMobile";
+import { generateName } from "@/lib/randomNames";
 import { cn } from "@/lib/utils";
-import { ClientDataType } from "@beatsync/shared";
+import { useGlobalStore } from "@/store/global";
+import { useRoomStore } from "@/store/room";
+import { sendWSRequest } from "@/utils/ws";
+import { ClientActionEnum, ClientDataType, MAX_USERNAME_LENGTH } from "@beatsync/shared";
 import { TooltipPortal } from "@radix-ui/react-tooltip";
-import { Crown, MoreVertical, User } from "lucide-react";
+import { Check, Crown, Dices, MoreVertical, Pencil, User, X } from "lucide-react";
 import { motion } from "motion/react";
 import { memo, useState } from "react";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import { Badge } from "../ui/badge";
 import { Button } from "../ui/button";
+import { Input } from "../ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
@@ -26,7 +31,7 @@ const LocationContent = ({ client }: { client: ClientDataType }) => (
     <div className="flex items-center gap-2">
       <div className="w-3 flex justify-center">
         {client.isAdmin ? (
-          <Crown className="h-2.5 w-2.5 text-yellow-500" fill="currentColor" />
+          <Crown className="h-2.5 w-2.5 text-primary-400" fill="currentColor" />
         ) : (
           <User className="h-3 w-3 text-muted-foreground" />
         )}
@@ -55,17 +60,70 @@ const LocationContent = ({ client }: { client: ClientDataType }) => (
   </div>
 );
 
+const RenameForm = ({ currentName, onClose }: { currentName: string; onClose: () => void }) => {
+  const [name, setName] = useState(currentName);
+  const trimmed = name.trim();
+
+  const save = (event: React.FormEvent) => {
+    event.preventDefault();
+    if (!trimmed) return;
+    if (trimmed !== currentName) {
+      useRoomStore.getState().setUsername(trimmed);
+      // While reconnecting there is nothing to send: the new connection carries the saved name
+      const { socket } = useGlobalStore.getState();
+      if (socket?.readyState === WebSocket.OPEN) {
+        sendWSRequest({ ws: socket, request: { type: ClientActionEnum.enum.SET_USERNAME, username: trimmed } });
+      }
+    }
+    onClose();
+  };
+
+  return (
+    <form onSubmit={save} className="flex min-w-0 flex-1 items-center gap-1">
+      <Input
+        autoFocus
+        aria-label="Your name"
+        autoComplete="nickname"
+        maxLength={MAX_USERNAME_LENGTH}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+        onFocus={(event) => event.target.select()}
+        onKeyDown={(event) => event.key === "Escape" && onClose()}
+        className="border-neutral-700 bg-neutral-800 px-2"
+      />
+      <Button
+        type="button"
+        variant="ghost"
+        size="icon"
+        onClick={() => setName(generateName())}
+        aria-label="Random name"
+        title="Random name"
+        className="shrink-0"
+      >
+        <Dices />
+      </Button>
+      <Button type="submit" size="icon" disabled={!trimmed} aria-label="Save name" className="shrink-0">
+        <Check />
+      </Button>
+      <Button type="button" variant="ghost" size="icon" onClick={onClose} aria-label="Cancel" className="shrink-0">
+        <X />
+      </Button>
+    </form>
+  );
+};
+
 export const ConnectedUserItem = memo<ConnectedUserItemProps>(({ client, isCurrentUser, isAdmin, onSetAdmin }) => {
   const isMobile = useIsMobile();
   const [showLocation, setShowLocation] = useState(false);
+  const [isRenaming, setIsRenaming] = useState(false);
 
   const avatarContent = (
     <div className="relative">
       <Avatar className="h-8 w-8">
         <AvatarImage src={client.location?.flagSvgURL} className="object-cover w-full h-full" />
-        <AvatarFallback className={isCurrentUser ? "bg-primary-600" : "bg-neutral-600"}>
+        <AvatarFallback className={isCurrentUser ? "bg-primary-400 text-neutral-950" : "bg-neutral-600"}>
           {client.username
-            .split("-")
+            .split(/[\s-]+/)
             .map((part) => part[0])
             .join("")
             .slice(0, 2)
@@ -74,8 +132,8 @@ export const ConnectedUserItem = memo<ConnectedUserItemProps>(({ client, isCurre
       </Avatar>
       {/* Admin crown indicator */}
       {client.isAdmin && (
-        <div className="absolute -top-1 -right-0.5 bg-yellow-500 rounded-full p-0.5">
-          <Crown className="h-2.5 w-2.5 text-yellow-900" fill="currentColor" />
+        <div className="absolute -top-1 -right-0.5 bg-primary-400 rounded-full p-0.5">
+          <Crown className="h-2.5 w-2.5 text-neutral-950" fill="currentColor" />
         </div>
       )}
     </div>
@@ -98,14 +156,14 @@ export const ConnectedUserItem = memo<ConnectedUserItemProps>(({ client, isCurre
       {isMobile ? (
         <Popover open={showLocation} onOpenChange={setShowLocation}>
           <PopoverTrigger asChild>
-            <button className="focus:outline-none" onClick={() => setShowLocation(!showLocation)}>
+            <button aria-label={`About ${client.username}`} onClick={() => setShowLocation(!showLocation)}>
               {avatarContent}
             </button>
           </PopoverTrigger>
           <PopoverContent
             side="top"
             align="center"
-            className="bg-background/95 backdrop-blur-sm border-border/50 px-3 py-2 font-mono w-auto"
+            className="bg-background/95 backdrop-blur-sm border-border/50 px-3 py-2 tabular-nums w-auto"
           >
             <LocationContent client={client} />
           </PopoverContent>
@@ -118,45 +176,61 @@ export const ConnectedUserItem = memo<ConnectedUserItemProps>(({ client, isCurre
               side="top"
               align="center"
               collisionPadding={8}
-              className="bg-background/95 backdrop-blur-sm border-border/50 px-3 py-2 font-mono"
+              className="bg-background/95 backdrop-blur-sm border-border/50 px-3 py-2 tabular-nums"
             >
               <LocationContent client={client} />
             </TooltipContent>
           </TooltipPortal>
         </Tooltip>
       )}
-      <div className="flex flex-col min-w-0">
-        <div className="text-xs font-medium truncate">
-          <span>{client.username}</span>
-        </div>
-      </div>
-      <Badge
-        variant={client.isCreator ? "default" : isCurrentUser ? "default" : "outline"}
-        className={cn(
-          "ml-auto text-xs shrink-0 min-w-[60px] text-center py-0 h-5",
-          client.isCreator ? "bg-sky-600 text-sky-50" : isCurrentUser ? "bg-primary-600 text-primary-50" : ""
-        )}
-      >
-        {client.isCreator ? "Creator" : isCurrentUser ? "You" : "Connected"}
-      </Badge>
+      {isRenaming ? (
+        <RenameForm currentName={client.username} onClose={() => setIsRenaming(false)} />
+      ) : (
+        <div className="min-w-0 truncate text-sm font-medium">{client.username}</div>
+      )}
+      {isCurrentUser && !isRenaming && (
+        <Button
+          variant="ghost"
+          size="icon"
+          onClick={() => setIsRenaming(true)}
+          aria-label="Change your name"
+          title="Change your name"
+          className="shrink-0 text-neutral-400 hover:text-white"
+        >
+          <Pencil />
+        </Button>
+      )}
+      {(client.isCreator || isCurrentUser) && !isRenaming && (
+        <Badge
+          variant="outline"
+          className={cn("ml-auto shrink-0", client.isCreator && "border-transparent bg-sky-600 text-sky-50")}
+        >
+          {client.isCreator ? "Creator" : "You"}
+        </Badge>
+      )}
       {/* Admin controls dropdown - only show if current user is admin and not targeting self */}
       {isAdmin && !isCurrentUser && (
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="ghost" size="sm" className="h-6 w-6 p-0 hover:bg-neutral-700/50">
-              <MoreVertical className="h-3 w-3" />
+            <Button
+              variant="ghost"
+              size="sm"
+              aria-label={`Options for ${client.username}`}
+              className="ml-auto size-9 p-0 hover:bg-neutral-700/50"
+            >
+              <MoreVertical className="size-4" />
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-40">
             {client.isAdmin ? (
               <DropdownMenuItem onClick={() => onSetAdmin(client.clientId, false)} className="text-xs">
                 <Crown className="h-3 w-3 mr-2 text-red-500" />
-                Remove Admin
+                Remove as admin
               </DropdownMenuItem>
             ) : (
               <DropdownMenuItem onClick={() => onSetAdmin(client.clientId, true)} className="text-xs">
-                <Crown className="h-3 w-3 mr-2 text-green-500" />
-                Make Admin
+                <Crown className="h-3 w-3 mr-2 text-primary-400" />
+                Make admin
               </DropdownMenuItem>
             )}
           </DropdownMenuContent>

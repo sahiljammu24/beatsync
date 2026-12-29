@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CHAT_CONSTANTS, LOW_PASS_CONSTANTS } from "../constants";
+import { CHAT_CONSTANTS, LOW_PASS_CONSTANTS, MAX_USERNAME_LENGTH } from "../constants";
 import { AudioSourceSchema, PositionSchema } from "./basic";
 
 // ROOM EVENTS
@@ -29,6 +29,8 @@ export const ClientActionEnum = z.enum([
   "DELETE_AUDIO_SOURCES", // Delete audio sources from the room queue (non-default only)
   "SEARCH_MUSIC", // Search for music
   "STREAM_MUSIC", // Stream music
+  "ADD_YOUTUBE_SONG", // Add a YouTube or YouTube Music song to the queue, or ask an admin for it in the chat
+  "ADD_YOUTUBE_PLAYLIST", // Add every playable song of a YouTube playlist to the queue
   "SET_GLOBAL_VOLUME", // Set global volume for all clients
   "SEND_CHAT_MESSAGE", // Send a chat message,
   "AUDIO_SOURCE_LOADED", // Audio source loaded in response to a LOAD_AUDIO_SOURCE request
@@ -36,6 +38,8 @@ export const ClientActionEnum = z.enum([
   "SET_METRONOME", // Toggle metronome on/off for all clients
   "SET_LOW_PASS_FREQ", // Set low-pass filter cutoff frequency
   "LIVENESS_PONG", // Liveness reply to a server LIVENESS_PING
+  "SET_USERNAME", // Change your own name in the room
+  "SET_LIVE_AUDIO", // Admin starts or stops sharing their computer's sound (sound itself is sent as binary frames)
 ]);
 
 export const NTPRequestPacketSchema = z.object({
@@ -123,13 +127,28 @@ export const SendLocationSchema = z.object({
 export const SearchMusicSchema = z.object({
   type: z.literal(ClientActionEnum.enum.SEARCH_MUSIC),
   query: z.string(),
-  offset: z.number().min(0).default(0).optional(),
 });
 
 export const StreamMusicSchema = z.object({
   type: z.literal(ClientActionEnum.enum.STREAM_MUSIC),
   trackId: z.number(),
   trackName: z.string().optional(),
+});
+
+export const AddYouTubeSongSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.ADD_YOUTUBE_SONG),
+  videoId: z.string().regex(/^[\w-]{11}$/),
+});
+
+export const AddYouTubePlaylistSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.ADD_YOUTUBE_PLAYLIST),
+  playlistId: z.string().regex(/^[\w-]{2,64}$/),
+  /** An admin's Google sign-in, to open their private playlists. Used for this one request, never stored or logged. */
+  accessToken: z
+    .string()
+    .max(4096)
+    .regex(/^[\w.~+/=-]+$/)
+    .optional(),
 });
 
 export const SetGlobalVolumeSchema = z.object({
@@ -140,6 +159,7 @@ export const SetGlobalVolumeSchema = z.object({
 export const SendChatMessageSchema = z.object({
   type: z.literal(ClientActionEnum.enum.SEND_CHAT_MESSAGE),
   text: z.string().max(CHAT_CONSTANTS.MAX_MESSAGE_LENGTH),
+  songUrl: z.string().optional(), // A song in the queue, to ask an admin to play it
 });
 
 export const AudioSourceLoadedSchema = z.object({
@@ -166,6 +186,16 @@ export const LivenessPongSchema = z.object({
   type: z.literal(ClientActionEnum.enum.LIVENESS_PONG),
 });
 
+export const SetUsernameSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.SET_USERNAME),
+  username: z.string().trim().min(1).max(MAX_USERNAME_LENGTH),
+});
+
+export const SetLiveAudioSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.SET_LIVE_AUDIO),
+  active: z.boolean(),
+});
+
 export const WSRequestSchema = z.discriminatedUnion("type", [
   PlayActionSchema,
   PauseActionSchema,
@@ -183,6 +213,8 @@ export const WSRequestSchema = z.discriminatedUnion("type", [
   DeleteAudioSourcesSchema,
   SearchMusicSchema,
   StreamMusicSchema,
+  AddYouTubeSongSchema,
+  AddYouTubePlaylistSchema,
   SetGlobalVolumeSchema,
   SendChatMessageSchema,
   AudioSourceLoadedSchema,
@@ -190,6 +222,8 @@ export const WSRequestSchema = z.discriminatedUnion("type", [
   SetMetronomeSchema,
   SetLowPassFreqSchema,
   LivenessPongSchema,
+  SetLiveAudioSchema,
+  SetUsernameSchema,
 ]);
 export type WSRequestType = z.infer<typeof WSRequestSchema>;
 export type PlayActionType = z.infer<typeof PlayActionSchema>;
