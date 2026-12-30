@@ -1,9 +1,11 @@
-import { cn, extractFileNameFromUrl, formatTime } from "@/lib/utils";
+import { cn, extractFileNameFromUrl, formatTime, splitSongName } from "@/lib/utils";
 import { AudioSourceState, useGlobalStore } from "@/store/global";
 import { removeTrack } from "@/store/removeTrack";
+import { sendWSRequest } from "@/utils/ws";
+import { ClientActionEnum } from "@beatsync/shared";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { AlertCircle, GripVertical, Loader2, MessageCircle, Pause, Play, X } from "lucide-react";
+import { AlertCircle, GripVertical, Heart, Loader2, MessageCircle, Pause, Play, X } from "lucide-react";
 import { motion } from "motion/react";
 import { Artwork } from "./Artwork";
 
@@ -25,6 +27,8 @@ export const QueueSortableItem = ({
   const broadcastPause = useGlobalStore((state) => state.broadcastPause);
   const sendChatMessage = useGlobalStore((state) => state.sendChatMessage);
   const isPlaying = useGlobalStore((state) => state.isPlaying);
+  const socket = useGlobalStore((state) => state.socket);
+  const clientId = useGlobalStore((state) => state.currentUser?.clientId);
   const { attributes, listeners, setNodeRef, transform, transition, isDragging } = useSortable({ id });
 
   const style = {
@@ -37,6 +41,9 @@ export const QueueSortableItem = ({
   const isLoading = sourceState.status === "loading";
   const isError = sourceState.status === "error";
   const name = extractFileNameFromUrl(sourceState.source.url);
+  const { title, artist } = splitSongName(name);
+  const likes = sourceState.source.likes ?? [];
+  const isLiked = !!clientId && likes.includes(clientId);
 
   const handleItemClick = (sourceState: AudioSourceState) => {
     // Don't allow interaction with loading or error tracks
@@ -67,7 +74,7 @@ export const QueueSortableItem = ({
   };
 
   return (
-    <div ref={setNodeRef} style={style}>
+    <div ref={setNodeRef} style={style} aria-current={isSelected || undefined}>
       <motion.div
         key={sourceState.source.url}
         layout
@@ -138,7 +145,7 @@ export const QueueSortableItem = ({
             aria-label={`Move ${name}`}
             title="Drag to reorder"
             onClick={(e) => e.stopPropagation()}
-            className="cursor-grab touch-none rounded p-2 text-neutral-500 hover:text-white focus-visible:text-white"
+            className="cursor-grab touch-none rounded p-2 max-sm:px-1.5 text-neutral-500 hover:text-white focus-visible:text-white"
           >
             <GripVertical className="size-4" />
           </button>
@@ -195,15 +202,16 @@ export const QueueSortableItem = ({
               isLoading && "opacity-60"
             )}
           >
-            {name}
+            {title}
             {isError && sourceState.error && <span className="text-xs text-red-400 ml-2">({sourceState.error})</span>}
           </div>
+          {artist && <div className="truncate text-xs text-neutral-400">{artist}</div>}
         </div>
 
         {/* Duration & Delete Button */}
-        <div className="ml-4 flex items-center gap-2">
+        <div className="ml-2 flex items-center gap-2 sm:ml-4">
           <motion.div
-            className="text-xs text-neutral-500 select-none min-w-[3rem] text-right"
+            className="text-xs text-neutral-500 select-none text-right empty:hidden sm:min-w-[3rem] sm:empty:block"
             initial={{ opacity: 0, scale: 0.98 }}
             animate={{ opacity: 1, scale: 1 }}
             exit={{ opacity: 0, scale: 0.98 }}
@@ -221,6 +229,36 @@ export const QueueSortableItem = ({
               </motion.span>
             ) : null}
           </motion.div>
+
+          {/* A song that is playing has had its turn */}
+          {!isSelected && (
+            <button
+              type="button"
+              aria-label={`Like ${name}`}
+              aria-pressed={isLiked}
+              title="Liked songs play next"
+              className={cn(
+                "flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1 rounded-full text-xs tabular-nums transition-colors",
+                isLiked ? "text-primary-400" : "text-neutral-500 hover:text-white focus-visible:text-white"
+              )}
+              onClick={(e) => {
+                e.stopPropagation();
+                if (!socket) return;
+                sendWSRequest({
+                  ws: socket,
+                  request: { type: ClientActionEnum.enum.LIKE_SONG, url: sourceState.source.url },
+                });
+              }}
+            >
+              <Heart className={cn("size-4", isLiked && "fill-current")} aria-hidden />
+              {likes.length > 0 && (
+                <span>
+                  {likes.length}
+                  <span className="sr-only"> {likes.length === 1 ? "like" : "likes"}</span>
+                </span>
+              )}
+            </button>
+          )}
 
           {/* Direct delete button */}
           {canMutate && (

@@ -77,11 +77,11 @@ export const LiveAudio = () => {
   }
 
   return (
-    <div className="mb-6 rounded-lg border border-neutral-800 bg-neutral-900/60 p-3 text-sm">
+    <div className="m-3 rounded-lg border border-neutral-800 bg-neutral-950/40 p-3 text-sm">
       <div className="flex items-center gap-3">
         {streamer ? <LevelMeter /> : <Radio className="size-5 shrink-0 text-neutral-400" />}
         <div className="min-w-0 flex-1" aria-live="polite">
-          <p className="truncate font-medium text-white">{title}</p>
+          <p className="font-medium break-words text-white">{title}</p>
           <p className={cn("text-xs", streamer && isSilent ? "text-red-300" : "text-neutral-400")}>{hint}</p>
         </div>
         {streamer && isAdmin && (

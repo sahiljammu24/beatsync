@@ -8,6 +8,7 @@ import { handleHealth } from "@/routes/health";
 import { handleMatchSongs } from "@/routes/matchSongs";
 import { handleRoot } from "@/routes/root";
 import { handleStats } from "@/routes/stats";
+import { handleSuggestions } from "@/routes/suggestions";
 import { handleGetPresignedURL, handleUploadComplete } from "@/routes/upload";
 import { handleWebSocketUpgrade } from "@/routes/websocket";
 import { handleClose, handleMessage, handleOpen } from "@/routes/websocketHandlers";
@@ -67,6 +68,10 @@ const server = Bun.serve<WSData>({
             } else {
               response = await handleMatchSongs(req);
             }
+            break;
+
+          case "/suggestions":
+            response = IS_DEMO_MODE ? jsonResponse([]) : await handleSuggestions(req);
             break;
 
           case "/stats":

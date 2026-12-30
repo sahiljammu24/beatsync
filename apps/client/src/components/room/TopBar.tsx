@@ -27,9 +27,9 @@ export const TopBar = ({ roomId }: TopBarProps) => {
             title="Leave this room"
             className="text-base font-bold text-primary-400 hover:text-primary-300"
           >
-            Beatsync
+            PlayTogether
           </Link>
-          <h1 className="whitespace-nowrap tabular-nums">
+          <h1 className="truncate tabular-nums">
             <span className="hidden sm:inline">Room </span>
             {roomId}
           </h1>

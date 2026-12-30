@@ -2,9 +2,15 @@ import { cn } from "@/lib/utils";
 import { motion } from "motion/react";
 import { Queue } from "../Queue";
 import { InlineSearch } from "./InlineSearch";
-import { LiveAudio } from "./LiveAudio";
+import { Suggestions } from "./Suggestions";
+import { YouTubeTip } from "./YouTubeGuide";
 
-export const Main = () => {
+interface MainProps {
+  /** Left out once the tip has been closed. */
+  onCloseTip?: () => void;
+}
+
+export const Main = ({ onCloseTip }: MainProps) => {
   return (
     <motion.div
       className={cn(
@@ -13,11 +19,11 @@ export const Main = () => {
       )}
     >
       <motion.div className="mx-auto max-w-4xl p-4 lg:px-6">
-        {/* <h1 className="text-xl font-semibold mb-8">BeatSync</h1> */}
-        <div className="mb-6">
+        <div className="mb-4 sm:mb-6">
           <InlineSearch />
         </div>
-        <LiveAudio />
+        {onCloseTip && <YouTubeTip onClose={onCloseTip} />}
+        <Suggestions />
         <Queue className="mb-8" />
       </motion.div>
     </motion.div>

@@ -26,6 +26,10 @@ export const LOW_PASS_CONSTANTS = {
 
 export const MAX_USERNAME_LENGTH = 30;
 
+export const REACTIONS = ["❤️", "🔥", "😂", "👏", "🎉"] as const;
+
+export const MAX_SAVED_SONGS = 200;
+
 export const CHAT_CONSTANTS = {
   MAX_MESSAGE_LENGTH: 20_000,
 } as const;

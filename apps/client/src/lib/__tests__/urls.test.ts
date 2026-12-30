@@ -25,7 +25,7 @@ describe("urls", () => {
   it("keeps the whole link when it goes through another app", () => {
     const url = "https://beatsync.gg/room/123456?a=1&b=2";
     const [whatsApp, telegram, email] = getShareTargets("123456", url).map(({ href }) => new URL(href).searchParams);
-    expect(whatsApp.get("text")).toBe(`Listen with me on Beatsync, room 123456\n${url}`);
+    expect(whatsApp.get("text")).toBe(`Listen with me on PlayTogether, room 123456\n${url}`);
     expect(telegram.get("url")).toBe(url);
     expect(email.get("body")).toBe(url);
   });

@@ -6,6 +6,7 @@ import { useRoomStore } from "@/store/room";
 import { sendWSRequest } from "@/utils/ws";
 import { ClientActionEnum, MAX_IMPORT_SONGS, type SongType, type TrackType } from "@beatsync/shared";
 import { useMutation } from "@tanstack/react-query";
+import { FileText } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 import { Button } from "../ui/button";
@@ -27,10 +28,13 @@ const nextJobDone = () =>
     });
   });
 
-/** One at a time, so the queue keeps the playlist's order. */
+/**
+ * One at a time, last song first, since each new song goes in front of the ones before it.
+ * shortcut: a song change during a long import splits the list, add them in one request if that matters
+ */
 const addTracks = async (tracks: TrackType[]) => {
   const { roomId } = useRoomStore.getState();
-  for (const track of tracks) {
+  for (const track of [...tracks].reverse()) {
     const { socket } = useGlobalStore.getState();
     if (!socket || useRoomStore.getState().roomId !== roomId) return; // left the room
     const done = nextJobDone();
@@ -93,12 +97,12 @@ export const PlaylistImport = () => {
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogTrigger asChild>
-        <button
-          type="button"
-          className="shrink-0 cursor-pointer rounded-sm text-neutral-300 underline-offset-4 outline-none hover:text-white hover:underline focus-visible:ring-2 focus-visible:ring-neutral-400"
-        >
-          Import playlist
-        </button>
+        <Button size="sm" variant="secondary" className="cursor-pointer">
+          <FileText aria-hidden />
+          <span>
+            Import<span className="max-sm:sr-only"> playlist</span>
+          </span>
+        </Button>
       </DialogTrigger>
       <DialogContent className="max-h-[85dvh] overflow-y-auto border border-neutral-800 bg-neutral-900">
         <DialogHeader>
@@ -106,7 +110,7 @@ export const PlaylistImport = () => {
           <DialogDescription className="text-left text-neutral-400">
             {search.data
               ? `Found ${tracks.length} of ${songs.length} songs on Audius. Unticked ones are uploaded by someone else, often remixes.`
-              : "Beatsync looks for the same songs on Audius, a free music service. Many famous songs aren't there."}
+              : "PlayTogether looks for the same songs on Audius, a free music service. Many famous songs aren't there."}
           </DialogDescription>
         </DialogHeader>
 

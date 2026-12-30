@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { CHAT_CONSTANTS, LOW_PASS_CONSTANTS, MAX_USERNAME_LENGTH } from "../constants";
+import { CHAT_CONSTANTS, LOW_PASS_CONSTANTS, MAX_SAVED_SONGS, MAX_USERNAME_LENGTH, REACTIONS } from "../constants";
 import { AudioSourceSchema, PositionSchema } from "./basic";
 
 // ROOM EVENTS
@@ -30,7 +30,12 @@ export const ClientActionEnum = z.enum([
   "SEARCH_MUSIC", // Search for music
   "STREAM_MUSIC", // Stream music
   "ADD_YOUTUBE_SONG", // Add a YouTube or YouTube Music song to the queue, or ask an admin for it in the chat
+  "ADD_SONG_BY_NAME", // The same for a song known only by name, which YouTube is searched for
   "ADD_YOUTUBE_PLAYLIST", // Add every playable song of a YouTube playlist to the queue
+  "ADD_SAVED_SONGS", // Add a queue saved on this device
+  "LIKE_SONG", // Like a waiting song, or take the like back
+  "REACT", // Float an emoji up on every screen
+  "SET_SLEEP_TIMER", // Pause the music after some minutes
   "SET_GLOBAL_VOLUME", // Set global volume for all clients
   "SEND_CHAT_MESSAGE", // Send a chat message,
   "AUDIO_SOURCE_LOADED", // Audio source loaded in response to a LOAD_AUDIO_SOURCE request
@@ -124,9 +129,16 @@ export const SendLocationSchema = z.object({
   location: LocationSchema,
 });
 
+/** Someone's own Google sign-in, for asking YouTube. Used for that one request, never stored or logged. */
+export const GoogleTokenSchema = z
+  .string()
+  .max(4096)
+  .regex(/^[\w.~+/=-]+$/);
+
 export const SearchMusicSchema = z.object({
   type: z.literal(ClientActionEnum.enum.SEARCH_MUSIC),
   query: z.string(),
+  accessToken: GoogleTokenSchema,
 });
 
 export const StreamMusicSchema = z.object({
@@ -140,15 +152,49 @@ export const AddYouTubeSongSchema = z.object({
   videoId: z.string().regex(/^[\w-]{11}$/),
 });
 
+export const AddSongByNameSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.ADD_SONG_BY_NAME),
+  name: z.string().trim().min(1).max(200),
+  accessToken: GoogleTokenSchema,
+});
+
 export const AddYouTubePlaylistSchema = z.object({
   type: z.literal(ClientActionEnum.enum.ADD_YOUTUBE_PLAYLIST),
   playlistId: z.string().regex(/^[\w-]{2,64}$/),
-  /** An admin's Google sign-in, to open their private playlists. Used for this one request, never stored or logged. */
-  accessToken: z
+  accessToken: GoogleTokenSchema,
+});
+
+export const AddSavedSongsSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.ADD_SAVED_SONGS),
+  songs: z
+    .array(z.object({ videoId: AddYouTubeSongSchema.shape.videoId, title: z.string().max(300) }))
+    .min(1)
+    .max(MAX_SAVED_SONGS),
+});
+
+export const LikeSongSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.LIKE_SONG),
+  url: z.string(),
+});
+
+export const ReactSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.REACT),
+  emoji: z.enum(REACTIONS),
+});
+
+export const SetSleepTimerSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.SET_SLEEP_TIMER),
+  minutes: z.number().positive().max(720).nullable(), // null turns it off
+});
+
+export const SuggestionsSchema = z.object({
+  country: z
     .string()
-    .max(4096)
-    .regex(/^[\w.~+/=-]+$/)
-    .optional(),
+    .regex(/^[A-Z]{2}$/)
+    .catch("US"),
+  title: z.string().max(200).optional(), // of the song that suggestions should sound like
+  videoId: AddYouTubeSongSchema.shape.videoId.optional(),
+  accessToken: GoogleTokenSchema.optional(), // without one, only what others already looked up
 });
 
 export const SetGlobalVolumeSchema = z.object({
@@ -214,7 +260,12 @@ export const WSRequestSchema = z.discriminatedUnion("type", [
   SearchMusicSchema,
   StreamMusicSchema,
   AddYouTubeSongSchema,
+  AddSongByNameSchema,
   AddYouTubePlaylistSchema,
+  AddSavedSongsSchema,
+  LikeSongSchema,
+  ReactSchema,
+  SetSleepTimerSchema,
   SetGlobalVolumeSchema,
   SendChatMessageSchema,
   AudioSourceLoadedSchema,

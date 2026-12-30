@@ -16,6 +16,7 @@ export type PositionType = z.infer<typeof PositionSchema>;
 
 export const AudioSourceSchema = z.object({
   url: z.string(),
+  likes: z.array(z.string()).optional(), // clientIds of who wants to hear it next
 });
 export type AudioSourceType = z.infer<typeof AudioSourceSchema>;
 

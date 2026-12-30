@@ -3,6 +3,7 @@ import { cn } from "@/lib/utils";
 import { Info } from "lucide-react";
 import { motion } from "motion/react";
 import { AudioControls } from "../AudioControls";
+import { SleepTimer } from "../SleepTimer";
 
 interface SpatialAudioProps {
   className?: string;
@@ -18,6 +19,7 @@ export const SpatialAudio = ({ className }: SpatialAudioProps) => {
 
         {/* Audio Effects Controls */}
         <AudioControls />
+        <SleepTimer />
       </motion.div>
 
       <motion.div className="flex flex-col gap-3 px-4 py-3 mt-1 bg-neutral-800/30 rounded-lg mb-3 text-neutral-400">

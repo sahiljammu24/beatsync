@@ -131,6 +131,7 @@ export class RoomManager {
   private lowPassFreq: number = LOW_PASS_CONSTANTS.MAX_FREQ; // Default bypassed (full spectrum)
   private isMetronomeEnabled = false;
   private liveStreamerId: string | null = null;
+  private sleepTimer?: { endsAt: number; timeout: NodeJS.Timeout };
   // Map of trackId to job status
   private activeStreamJobs = new Map<string, { status: string }>();
   private chatManager: ChatManager;
@@ -305,6 +306,7 @@ export class RoomManager {
         },
       });
       console.log(`Scheduled play for ${playAction.audioSource} in room ${this.roomId}`);
+      this.moveLikedAfterCurrent(server);
     } else {
       console.warn(`Failed to execute play - track may have been removed: ${playAction.audioSource}`);
     }
@@ -454,11 +456,46 @@ export class RoomManager {
   }
 
   /**
-   * Add an audio source to the room
+   * Add songs right after the current one, or on top when there is none.
+   * Pass a list in one call to keep its order.
    */
-  addAudioSource(source: AudioSourceType): AudioSourceType[] {
-    this.audioSources.push(source);
+  addAudioSource(...added: AudioSourceType[]): AudioSourceType[] {
+    const current = this.audioSources.findIndex((source) => source.url === this.playbackState.audioSource);
+    this.audioSources.splice(current + 1, 0, ...added);
     return this.audioSources;
+  }
+
+  /** Likes a waiting song, or takes the like back. False if it isn't waiting. */
+  toggleLike(url: string, clientId: string): boolean {
+    const song = this.audioSources.find((source) => source.url === url);
+    if (!song || url === this.playbackState.audioSource) return false;
+    const likes = song.likes ?? [];
+    song.likes = likes.includes(clientId) ? likes.filter((id) => id !== clientId) : [...likes, clientId];
+    this.sortLiked();
+    return true;
+  }
+
+  /** Liked songs wait right after the current one, most liked first. */
+  private sortLiked(): void {
+    const countLikes = (source: AudioSourceType) => source.likes?.length ?? 0;
+    const isWaiting = (source: AudioSourceType) =>
+      source.url !== this.playbackState.audioSource && countLikes(source) > 0;
+    const liked = this.audioSources.filter(isWaiting).sort((a, b) => countLikes(b) - countLikes(a));
+    this.audioSources = this.audioSources.filter((source) => !isWaiting(source));
+    this.addAudioSource(...liked);
+  }
+
+  /** A song that starts has had its turn, and the other liked ones follow it wherever it is in the queue. */
+  private moveLikedAfterCurrent(server: BunServer): void {
+    if (!this.audioSources.some((source) => source.likes?.length)) return;
+    const current = this.audioSources.find((source) => source.url === this.playbackState.audioSource);
+    if (current) delete current.likes;
+    this.sortLiked();
+    sendBroadcast({
+      server,
+      roomId: this.roomId,
+      message: { type: "ROOM_EVENT", event: { type: "SET_AUDIO_SOURCES", sources: this.audioSources } },
+    });
   }
 
   // Set all audio sources (used in backup restoration)
@@ -822,6 +859,62 @@ export class RoomManager {
     this.liveStreamerId = active ? (this.getLiveStreamerId() ?? clientId) : null;
   }
 
+  getSleepTimerEnd(): number | null {
+    return this.sleepTimer?.endsAt ?? null;
+  }
+
+  /**
+   * Kept here rather than on a phone, which may be asleep by then. Null turns it off.
+   * shortcut: a server restart forgets it, save it with the room backup if people miss it
+   */
+  setSleepTimer(minutes: number | null, server: BunServer): void {
+    clearTimeout(this.sleepTimer?.timeout);
+    const delayMs = (minutes ?? 0) * 60_000;
+    this.sleepTimer =
+      minutes === null
+        ? undefined
+        : { endsAt: epochNow() + delayMs, timeout: setTimeout(() => this.fallAsleep(server), delayMs) };
+    this.broadcastSleepTimer(server);
+  }
+
+  private broadcastSleepTimer(server: BunServer): void {
+    sendBroadcast({
+      server,
+      roomId: this.roomId,
+      message: { type: "ROOM_EVENT", event: { type: "SLEEP_TIMER", endsAt: this.getSleepTimerEnd() } },
+    });
+  }
+
+  private fallAsleep(server: BunServer): void {
+    this.sleepTimer = undefined;
+    this.broadcastSleepTimer(server);
+    this.clearAudioLoadingState(); // a song about to start would play on
+
+    if (this.liveStreamerId) {
+      this.liveStreamerId = null;
+      sendBroadcast({
+        server,
+        roomId: this.roomId,
+        message: { type: "ROOM_EVENT", event: { type: "LIVE_AUDIO", clientId: null } },
+      });
+    }
+    if (this.playbackState.type !== "playing") return;
+
+    const serverTimeToExecute = this.getScheduledExecutionTime();
+    const { audioSource, trackPositionSeconds, serverTimeToExecute: startedAt } = this.playbackState;
+    const pause: PauseActionType = {
+      type: "PAUSE",
+      audioSource,
+      trackTimeSeconds: trackPositionSeconds + (serverTimeToExecute - startedAt) / 1000,
+    };
+    this.updatePlaybackSchedulePause(pause, serverTimeToExecute);
+    sendBroadcast({
+      server,
+      roomId: this.roomId,
+      message: { type: "SCHEDULED_ACTION", scheduledAction: pause, serverTimeToExecute },
+    });
+  }
+
   getIsMetronomeEnabled(): boolean {
     return this.isMetronomeEnabled;
   }
@@ -1081,6 +1174,7 @@ export class RoomManager {
     console.log(`🧹 Starting room cleanup for room ${this.roomId}...`);
 
     // Stop any running intervals
+    clearTimeout(this.sleepTimer?.timeout);
     this.stopSpatialAudio();
     this.stopHeartbeatChecking();
 
@@ -1234,6 +1328,10 @@ export class RoomManager {
       return new Error(`Mismatched audio sources length`);
     }
 
-    this.audioSources = newOrder;
+    // Only the order comes from the sender, so likes stay and no unknown link gets in
+    const byUrl = new Map(this.audioSources.map((source) => [source.url, source]));
+    const reordered = newOrder.flatMap(({ url }) => byUrl.get(url) ?? []);
+    if (new Set(reordered).size !== this.audioSources.length) return new Error("Songs don't match the queue");
+    this.audioSources = reordered;
   }
 }

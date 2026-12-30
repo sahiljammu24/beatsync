@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { LOW_PASS_CONSTANTS } from "../constants";
+import { LOW_PASS_CONSTANTS, REACTIONS } from "../constants";
 import { LocationSchema, PauseActionSchema, PlayActionSchema, SetPlaybackControlsSchema } from "./WSRequest";
 import { AudioSourceSchema, ChatMessageSchema, PositionSchema } from "./basic";
 
@@ -68,6 +68,19 @@ const LiveAudioSchema = z.object({
   clientId: z.string().nullable(),
 });
 
+// An emoji that floats up on every screen
+const ReactionSchema = z.object({
+  type: z.literal("REACTION"),
+  emoji: z.enum(REACTIONS),
+  clientId: z.string(),
+});
+
+// When the music pauses by itself, in epoch ms on the server's clock
+const SleepTimerSchema = z.object({
+  type: z.literal("SLEEP_TIMER"),
+  endsAt: z.number().nullable(),
+});
+
 const RoomEventSchema = z.object({
   type: z.literal(ServerActionEnum.enum.ROOM_EVENT),
   event: z.discriminatedUnion("type", [
@@ -77,6 +90,8 @@ const RoomEventSchema = z.object({
     ChatUpdateSchema,
     LoadAudioSourceSchema,
     LiveAudioSchema,
+    ReactionSchema,
+    SleepTimerSchema,
   ]),
 });
 

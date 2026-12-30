@@ -18,7 +18,7 @@ export async function generateMetadata({ params }: RoomPageProps): Promise<Metad
   const { roomId } = await params;
   if (!validateFullRoomId(roomId)) return {};
   return {
-    title: `Join room ${roomId} on Beatsync`,
+    title: `Join room ${roomId} on PlayTogether`,
     description: "Open the link and press Start listening. Every device in the room plays the same song, in time.",
   };
 }

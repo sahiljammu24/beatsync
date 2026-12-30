@@ -2,16 +2,22 @@
 
 import { useIsMobile } from "@/hooks/useIsMobile";
 import { cn } from "@/lib/utils";
+import { GOOGLE_CLIENT_ID } from "@/lib/googleSignIn";
 import { useCanMutate, useGlobalStore } from "@/store/global";
+import { signOutOfGoogle, useGoogleSignIn, useGoogleStore } from "@/store/google";
 import { sendWSRequest } from "@/utils/ws";
 import { ClientActionEnum, getYouTubeId, getYouTubePlaylistId } from "@beatsync/shared";
-import { ArrowDown, Search as SearchIcon, X } from "lucide-react";
+import { ArrowDown, LogOut, Search as SearchIcon, X } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import * as React from "react";
 import { useForm } from "react-hook-form";
 import { toast } from "sonner";
+import { AudioUploaderMinimal } from "../AudioUploaderMinimal";
+import { Button } from "../ui/button";
 import { MyPlaylists } from "./MyPlaylists";
 import { PlaylistImport } from "./PlaylistImport";
+import { SavedQueues } from "./SavedQueues";
+import { YouTubeGuide } from "./YouTubeGuide";
 import { YouTubeResults } from "./YouTubeResults";
 
 const IS_APPLE = typeof navigator !== "undefined" && /Mac|iPhone|iPad/.test(navigator.userAgent);
@@ -29,8 +35,10 @@ export function InlineSearch() {
   const canMutate = useCanMutate();
   const isAdmin = useGlobalStore((state) => state.currentUser?.isAdmin);
   const socket = useGlobalStore((state) => state.socket);
+  const hasSongs = useGlobalStore((state) => state.audioSources.length > 0); // an empty queue shows its own upload box
   const searchResults = useGlobalStore((state) => state.searchResults);
   const isSearching = useGlobalStore((state) => state.isSearching);
+  const { account, login } = useGoogleSignIn();
   const activeStreamJobs = useGlobalStore((state) => state.activeStreamJobs);
   const { register, handleSubmit, setFocus, watch, reset } = useForm<SearchForm>({
     defaultValues: { query: "" },
@@ -95,13 +103,24 @@ export function InlineSearch() {
 
     if (!data.query || !data.query.trim()) return;
 
+    // Read now, since this also runs right after signing in
+    const accessToken = useGoogleStore.getState().account?.accessToken;
+    const needsGoogle = () => {
+      if (GOOGLE_CLIENT_ID) login.mutate(undefined, { onSuccess: (signedIn) => signedIn && onSubmit(data) });
+      else toast.error("Searching isn't set up on this website. You can still paste a link to a song.");
+    };
+
     const playlistId = getYouTubePlaylistId(data.query);
     if (playlistId) {
       if (!canMutate) {
         toast.error("Only admins can add playlists. You can ask for one song at a time.");
         return;
       }
-      sendWSRequest({ ws: socket, request: { type: ClientActionEnum.enum.ADD_YOUTUBE_PLAYLIST, playlistId } });
+      if (!accessToken) return needsGoogle();
+      sendWSRequest({
+        ws: socket,
+        request: { type: ClientActionEnum.enum.ADD_YOUTUBE_PLAYLIST, playlistId, accessToken },
+      });
       handleTrackSelection();
       return;
     }
@@ -116,6 +135,7 @@ export function InlineSearch() {
       return;
     }
 
+    if (!accessToken) return needsGoogle();
     console.log("Sending search request", data.query);
 
     useGlobalStore.setState({ isSearching: true });
@@ -126,6 +146,7 @@ export function InlineSearch() {
       request: {
         type: ClientActionEnum.enum.SEARCH_MUSIC,
         query: data.query,
+        accessToken,
       },
     });
   };
@@ -253,17 +274,18 @@ export function InlineSearch() {
           <input
             {...register("query")}
             type="text"
+            enterKeyHint="go"
             aria-label="Search for music"
             placeholder={canMutate ? "Search YouTube, or paste a link" : "Search YouTube to ask for a song"}
             onFocus={handleFocus}
             onBlur={() => setIsFocused(false)}
             className={cn(
-              "w-full h-10 pr-4 sm:pr-20 border border-neutral-600/30 rounded-lg text-base sm:text-sm font-normal transition-all duration-200 focus:outline-none truncate",
+              "w-full h-10 pr-10 sm:pr-28 border border-neutral-600/30 rounded-lg text-base sm:text-sm font-normal transition-all duration-200 focus:outline-none truncate",
               activeStreamJobs > 0 ? "pl-14" : "pl-10",
               "bg-white/10 hover:bg-white/15 focus:bg-white/15 focus:ring-2 focus:ring-white/80 text-white placeholder:text-neutral-400"
             )}
           />
-          <div className="absolute right-2 top-1/2 transform -translate-y-1/2 pointer-events-none flex items-center justify-center">
+          <div className="absolute right-10 top-1/2 transform -translate-y-1/2 pointer-events-none flex items-center justify-center">
             <AnimatePresence mode="wait">
               {showCheckmark ? (
                 <motion.div
@@ -292,21 +314,47 @@ export function InlineSearch() {
               )}
             </AnimatePresence>
           </div>
+          <YouTubeGuide />
         </div>
       </form>
 
-      {!canMutate ? (
-        <p className="mt-2 text-xs text-neutral-400">
-          Your request goes to the chat, where an admin can add it to the queue.
+      <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-neutral-400">
+        {/* On phones the search box already says this */}
+        <p className={cn(canMutate && (account || !GOOGLE_CLIENT_ID) && "max-sm:hidden")}>
+          {!canMutate
+            ? "Your request goes to the chat, where an admin can add it to the queue."
+            : account || !GOOGLE_CLIENT_ID
+              ? "Song and playlist links work, from YouTube or YouTube Music."
+              : "Paste a song link, or sign in to search by name. PlayTogether can only view your YouTube account."}
         </p>
-      ) : (
-        <div className="mt-2 flex items-start justify-between gap-4 text-xs text-neutral-400">
-          <p>Song and playlist links work, from YouTube or YouTube Music.</p>
-          <div className="flex shrink-0 flex-col items-end gap-2 sm:flex-row sm:gap-4">
-            {isAdmin && <MyPlaylists />}
-            <PlaylistImport />
-          </div>
+        <div className="flex flex-wrap gap-2 max-sm:gap-1.5">
+          {GOOGLE_CLIENT_ID && !account && (
+            <Button size="sm" className="cursor-pointer" disabled={login.isPending} onClick={() => login.mutate()}>
+              {login.isPending ? "Waiting for Google..." : "Sign in with Google"}
+            </Button>
+          )}
+          {canMutate && hasSongs && <AudioUploaderMinimal isButton />}
+          {isAdmin && <MyPlaylists />}
+          {canMutate && <PlaylistImport />}
+          {(canMutate || hasSongs) && <SavedQueues />}
+          {account && (
+            <Button
+              size="sm"
+              variant="ghost"
+              className="cursor-pointer"
+              title="Sign out of Google"
+              onClick={signOutOfGoogle}
+            >
+              <LogOut className="sm:hidden" aria-hidden />
+              <span className="max-sm:sr-only">Sign out of Google</span>
+            </Button>
+          )}
         </div>
+      </div>
+      {login.error && !account && (
+        <p role="alert" className="mt-2 text-xs text-red-300">
+          {login.error.message}
+        </p>
       )}
 
       {/* Search Results Dropdown */}
@@ -317,7 +365,7 @@ export function InlineSearch() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -10 }}
             transition={{ duration: 0.2, ease: "easeOut" }}
-            className="absolute top-full mt-2 w-full bg-neutral-900/95 backdrop-blur-xl border border-neutral-700/50 rounded-2xl shadow-2xl overflow-hidden z-[60]"
+            className="absolute top-10 mt-2 w-full bg-neutral-900/95 backdrop-blur-xl border border-neutral-700/50 rounded-2xl shadow-2xl overflow-hidden z-[60]"
           >
             {/* Mobile close button */}
             {isMobile && (

@@ -156,6 +156,7 @@ interface GlobalStateValues {
 
   // Client sharing their computer's sound, if any
   liveStreamerId: string | null;
+  sleepTimerEndsAt: number | null; // epoch ms
   liveLevel: number; // loudness of the live sound, 0 to 5
   isLiveSilent: boolean; // nothing heard for a few seconds
 
@@ -237,6 +238,7 @@ const initialState: GlobalStateValues = {
   bufferAccessQueue: [],
 
   // Audio playback state
+  sleepTimerEndsAt: null,
   isPlaying: false,
   currentTime: 0,
   playbackStartTime: 0,
@@ -1319,15 +1321,13 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
       const currentIndex = state.findAudioIndexByUrl(selectedAudioId);
       if (currentIndex === null) return;
 
-      let nextIndex: number;
-      if (isShuffled) {
+      let nextIndex = (currentIndex + 1) % audioSources.length;
+      // Liked songs wait right after the current one, and have their turn even when shuffled
+      if (isShuffled && !audioSources[nextIndex].source.likes?.length) {
         // Shuffle logic: pick a random index DIFFERENT from the current one
         do {
           nextIndex = Math.floor(Math.random() * audioSources.length);
         } while (nextIndex === currentIndex);
-      } else {
-        // Normal sequential logic
-        nextIndex = (currentIndex + 1) % audioSources.length;
       }
 
       const nextAudioId = audioSources[nextIndex].source.url;
@@ -1481,7 +1481,7 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
       const newAudioSources: AudioSourceState[] = sources.map((source) => {
         const existing = existingByUrl.get(source.url);
         if (existing) {
-          return existing;
+          return { ...existing, source }; // the server's copy carries the likes
         }
         return {
           source,

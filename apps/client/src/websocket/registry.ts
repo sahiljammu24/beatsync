@@ -1,6 +1,7 @@
 import { handleLiveAudioChange, stopSharing } from "@/lib/liveAudio";
 import { useChatStore } from "@/store/chat";
 import { useGlobalStore } from "@/store/global";
+import { showReaction } from "@/store/reactions";
 import { getProbeStats, handleNTPResponse } from "@/utils/ntp";
 import { sendWSRequest } from "@/utils/ws";
 import { ClientActionEnum, ServerActionEnum, type ExtractWSResponseFrom } from "@beatsync/shared";
@@ -30,6 +31,12 @@ const ROOM_EVENT_REGISTRY: {
   },
   LIVE_AUDIO: (event) => {
     handleLiveAudioChange(event.clientId);
+  },
+  REACTION: (event) => {
+    showReaction(event.emoji, event.clientId);
+  },
+  SLEEP_TIMER: (event) => {
+    useGlobalStore.setState({ sleepTimerEndsAt: event.endsAt });
   },
 };
 

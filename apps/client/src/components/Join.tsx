@@ -78,14 +78,14 @@ export const Join = () => {
       {/* <AnnouncementBanner /> */}
       <section>
         <div className="mb-4 flex items-center justify-between lg:mb-8">
-          <p className="text-base font-semibold text-primary-400">Beatsync</p>
+          <p className="text-base font-semibold text-primary-400">PlayTogether</p>
           <ThemeToggle />
         </div>
         <h1 className="text-4xl font-extrabold tracking-tight text-balance text-white sm:text-5xl lg:text-6xl">
           One song on every device, in time
         </h1>
         <p className="mt-4 max-w-md text-base leading-relaxed text-neutral-300 lg:text-lg">
-          Open the same room on your phones, laptops and tablets. Beatsync plays them together, like one set of
+          Open the same room on your phones, laptops and tablets. PlayTogether plays them together, like one set of
           speakers.
         </p>
         <DeviceScene className="mt-6 w-full max-w-xs lg:mt-10 lg:max-w-xl" />

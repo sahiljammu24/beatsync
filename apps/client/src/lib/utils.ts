@@ -35,6 +35,14 @@ export const trimFileName = (fileName: string) => {
   return fileName.replace(/\.[^/.]+$/, "");
 };
 
+/** "Artist - Title", the way most songs are named. No artist if the name isn't written like that. */
+export const splitSongName = (name: string) => {
+  const [artist, ...title] = name.split(" - ");
+  return artist.trim() && title.join().trim()
+    ? { artist: artist.trim(), title: title.join(" - ").trim() }
+    : { title: name };
+};
+
 export const extractFileNameFromUrl = (url: string) => {
   if (getYouTubeId(url)) return decodeURIComponent(new URL(url).hash.slice(1)) || "YouTube song";
 
@@ -59,4 +67,16 @@ export const extractFileNameFromUrl = (url: string) => {
   }
 
   throw new Error(`Invalid URL: ${url}`);
+};
+
+/** The song that was added or moved between two versions of the queue. Two neighbours swapping counts as the lower one moving up. */
+export const findChangedSong = (before: string[], after: string[]): string | undefined => {
+  const known = new Set(before);
+  const added = after.find((url) => !known.has(url));
+  if (added || before.length !== after.length) return added;
+
+  const i = after.findIndex((url, index) => url !== before[index]);
+  if (i === -1) return undefined;
+  const movedDown = after[i] === before[i + 1] && after[i + 1] !== before[i];
+  return movedDown ? before[i] : after[i];
 };

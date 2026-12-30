@@ -4,6 +4,7 @@ import { useCanMutate, useGlobalStore } from "@/store/global";
 import { usePendingRemovals } from "@/store/removeTrack";
 import { AnimatePresence, motion } from "motion/react";
 import { AudioUploaderMinimal } from "./AudioUploaderMinimal";
+import { YouTubeSteps } from "./dashboard/YouTubeGuide";
 import LoadDefaultTracksButton from "./LoadDefaultTracksButton";
 import {
   closestCenter,
@@ -31,6 +32,9 @@ export const Queue = ({ className, ...rest }: React.ComponentProps<"div">) => {
   const canMutate = useCanMutate();
   const pendingRemovals = usePendingRemovals((state) => state.urls);
   const visibleSources = audioSources.filter((src) => !pendingRemovals.includes(src.source.url));
+  const selectedAudioUrl = useGlobalStore((state) => state.selectedAudioUrl);
+  const position = visibleSources.findIndex((src) => src.source.url === selectedAudioUrl) + 1;
+  const listRef = React.useRef<HTMLDivElement>(null);
   // socket handled by child button component when needed
 
   const sensors = useSensors(
@@ -66,12 +70,24 @@ export const Queue = ({ className, ...rest }: React.ComponentProps<"div">) => {
           <span className="text-xs text-neutral-400">
             {visibleSources.length} {visibleSources.length === 1 ? "song" : "songs"}
           </span>
+          {position > 0 && visibleSources.length > 1 && (
+            <button
+              type="button"
+              title="Go to the current song"
+              onClick={() => listRef.current?.querySelector("[aria-current]")?.scrollIntoView({ block: "center" })}
+              className="-my-2 ml-auto cursor-pointer rounded-sm py-2 text-xs tabular-nums text-neutral-300 underline-offset-4 outline-none hover:text-white hover:underline focus-visible:ring-2 focus-visible:ring-neutral-400"
+            >
+              Song {position} of {visibleSources.length}
+            </button>
+          )}
         </div>
       )}
       {!canMutate && visibleSources.length > 0 && (
-        <p className="mb-2 px-1 text-xs text-neutral-400">Choose a song to ask an admin to play it.</p>
+        <p className="mb-2 px-1 text-xs text-neutral-400">
+          Choose a song to ask an admin to play it, or like it to hear it sooner.
+        </p>
       )}
-      <div className="space-y-1">
+      <div ref={listRef} className="space-y-1">
         {visibleSources.length > 0 ? (
           canMutate ? (
             <DndContext
@@ -127,8 +143,11 @@ export const Queue = ({ className, ...rest }: React.ComponentProps<"div">) => {
               "Loading songs..."
             ) : canMutate ? (
               <>
-                <div className="mt-8 text-base font-medium text-white">Add the first song</div>
-                <div className="w-full max-w-sm text-left">
+                <div className="mt-4 text-base font-medium text-white sm:mt-8">Add your first song</div>
+                <div className="w-full max-w-sm px-2">
+                  <YouTubeSteps />
+                </div>
+                <div className="mt-2 w-full max-w-sm text-left">
                   <AudioUploaderMinimal />
                 </div>
                 <LoadDefaultTracksButton className="bg-transparent text-neutral-300 hover:text-white hover:shadow-none" />
@@ -137,11 +156,6 @@ export const Queue = ({ className, ...rest }: React.ComponentProps<"div">) => {
               <div className="mt-8 text-sm text-neutral-400">Waiting for an admin to add a song</div>
             )}
           </motion.div>
-        )}
-        {canMutate && visibleSources.length > 0 && (
-          <div className="-mx-2 pt-3 lg:hidden">
-            <AudioUploaderMinimal />
-          </div>
         )}
       </div>
     </div>

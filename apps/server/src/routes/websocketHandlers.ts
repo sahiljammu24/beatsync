@@ -84,6 +84,11 @@ export const handleOpen = (ws: ServerWebSocket<WSData>, server: BunServer) => {
     message: { type: "ROOM_EVENT", event: { type: "LIVE_AUDIO", clientId: room.getLiveStreamerId() } },
   });
 
+  sendToClient({
+    ws,
+    message: { type: "ROOM_EVENT", event: { type: "SLEEP_TIMER", endsAt: room.getSleepTimerEnd() } },
+  });
+
   sendUnicast({
     ws,
     message: {

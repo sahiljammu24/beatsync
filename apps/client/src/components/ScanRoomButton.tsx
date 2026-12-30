@@ -65,7 +65,7 @@ const Scanner = ({ onScan }: { onScan: (roomId: string) => void }) => {
         });
         if (!code?.data) return;
         const roomId = getScannedRoomId(code.data);
-        if (!roomId) return setMessage("That isn't a Beatsync room code. Use the one in the Invite window.");
+        if (!roomId) return setMessage("That isn't a PlayTogether room code. Use the one in the Invite window.");
         stop();
         handleScan(roomId);
       };

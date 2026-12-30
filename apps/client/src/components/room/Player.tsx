@@ -1,4 +1,4 @@
-import { cn, extractFileNameFromUrl, formatTime } from "@/lib/utils";
+import { cn, extractFileNameFromUrl, formatTime, splitSongName } from "@/lib/utils";
 
 import { useCanMutate, useGlobalStore, useLiveStreamer } from "@/store/global";
 import { Pause, Play, Repeat, Shuffle, SkipBack, SkipForward } from "lucide-react";
@@ -6,7 +6,12 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Artwork } from "../Artwork";
 import { Slider } from "../ui/slider";
 
-export const Player = () => {
+interface PlayerProps {
+  /** Given where phones and tablets show a slim bar. Pressing the song opens the rest of the controls. */
+  onExpand?: () => void;
+}
+
+export const Player = ({ onExpand }: PlayerProps) => {
   const canMutate = useCanMutate();
   const liveStreamer = useLiveStreamer();
   const isPlaying = useGlobalStore((state) => state.isPlaying);
@@ -184,35 +189,69 @@ export const Player = () => {
     };
   });
 
+  const isMini = !!onExpand;
+  const song = hasSelectedTrack && !liveStreamer ? splitSongName(extractFileNameFromUrl(selectedAudioUrl)) : null;
+
   return (
     <div className="w-full flex justify-center">
-      <div className="w-full max-w-[37rem]">
+      <div
+        className={cn(
+          "w-full max-w-[37rem]",
+          isMini &&
+            "max-lg:grid max-lg:max-w-none max-lg:grid-cols-[minmax(0,1fr)_auto] max-lg:items-center max-lg:gap-x-2"
+        )}
+      >
         {/* Beside the controls on wide screens, above them otherwise */}
         <div
           className={cn(
-            "mb-2 flex items-center justify-center gap-3 px-8 text-sm xl:absolute xl:inset-y-0 xl:left-6 xl:mb-0 xl:w-72 xl:justify-start xl:px-0",
+            "relative mb-2 flex items-center justify-center gap-3 px-8 text-sm xl:absolute xl:inset-y-0 xl:left-6 xl:mb-0 xl:w-72 xl:justify-start xl:px-0",
+            isMini && "max-lg:mb-0 max-lg:min-h-11 max-lg:justify-start max-lg:px-0",
             liveStreamer || hasSelectedTrack ? "font-medium text-white" : "text-neutral-400"
           )}
         >
-          {hasSelectedTrack && !liveStreamer && (
-            <Artwork url={selectedAudioUrl} className="hidden size-14 rounded-lg xl:flex" />
+          {song && (
+            <Artwork
+              url={selectedAudioUrl}
+              className={cn("hidden rounded-lg xl:flex xl:size-14", isMini && "max-lg:flex max-lg:size-10")}
+            />
           )}
-          <span className="truncate xl:line-clamp-2 xl:whitespace-normal">
-            {liveStreamer
-              ? `Live sound from ${liveStreamer.username}`
-              : hasSelectedTrack
-                ? extractFileNameFromUrl(selectedAudioUrl)
-                : audioSourceCount > 0
-                  ? "Pick a track to play"
-                  : "Queue is empty"}
+          <span className={cn("min-w-0", !isMini && "max-lg:text-center")}>
+            <span className="block truncate xl:line-clamp-2 xl:whitespace-normal">
+              {liveStreamer
+                ? `Live sound from ${liveStreamer.username}`
+                : (song?.title ?? (audioSourceCount > 0 ? "Pick a track to play" : "Queue is empty"))}
+            </span>
+            {song?.artist && (
+              <span className="block truncate text-xs font-normal text-neutral-400 lg:max-xl:hidden">
+                {song.artist}
+              </span>
+            )}
           </span>
+          {isMini && (
+            <button
+              type="button"
+              aria-label="Open the full player"
+              onClick={onExpand}
+              className="absolute inset-0 cursor-pointer rounded-lg outline-none focus-visible:ring-2 focus-visible:ring-neutral-400 lg:hidden"
+            />
+          )}
         </div>
         {!canMutate && (
-          <p className="-mt-1 mb-2 text-center text-xs text-neutral-400">Only admins can control the music</p>
+          <p
+            className={cn(
+              "-mt-1 mb-2 text-center text-xs text-neutral-400",
+              isMini && "max-lg:order-1 max-lg:col-span-2 max-lg:mt-1 max-lg:mb-0"
+            )}
+          >
+            Only admins can control the music
+          </p>
         )}
-        <div className="flex items-center justify-center gap-4 mb-2 md:gap-3">
+        <div
+          className={cn("flex items-center justify-center gap-4 mb-2 md:gap-3", isMini && "max-lg:mb-0 max-lg:gap-1")}
+        >
           <button
             className={cn(
+              isMini && "max-lg:hidden",
               "p-2 text-neutral-400 hover:text-white transition-colors cursor-pointer hover:scale-105 duration-200 disabled:opacity-50 disabled:cursor-not-allowed",
               isShuffled && "text-primary-400",
               !canMutate && "opacity-50 cursor-not-allowed"
@@ -233,6 +272,7 @@ export const Player = () => {
           <button
             className={cn(
               "p-2 text-neutral-400 hover:text-white transition-colors cursor-pointer hover:scale-105 duration-200 disabled:opacity-50 disabled:cursor-not-allowed",
+              isMini && "max-sm:hidden",
               !canMutate && "opacity-50 cursor-not-allowed"
             )}
             aria-label="Previous track"
@@ -275,7 +315,7 @@ export const Player = () => {
             role="img"
             aria-label="The queue repeats"
             title="The queue repeats"
-            className={cn("p-2", audioSourceCount <= 1 && "invisible")}
+            className={cn("p-2", audioSourceCount <= 1 && "invisible", isMini && "max-lg:hidden")}
           >
             <div className="relative">
               <Repeat className="w-4 h-4 relative text-primary-400" />
@@ -283,7 +323,7 @@ export const Player = () => {
             </div>
           </div>
         </div>
-        <div className="flex items-center gap-0">
+        <div className={cn("flex items-center gap-0", isMini && "max-lg:order-2 max-lg:col-span-2")}>
           <span className="text-xs text-muted-foreground min-w-11 select-none">{formatTime(sliderPosition)}</span>
           <Slider
             aria-label="Seek"

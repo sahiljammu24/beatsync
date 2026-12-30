@@ -233,6 +233,22 @@ describe("syncClient", () => {
   });
 });
 
+describe("addAudioSource", () => {
+  it("puts new songs on top, or right after the current one, and keeps a list in order", () => {
+    const room = new RoomManager(ROOM_ID);
+    const add = (...names: string[]) => room.addAudioSource(...names.map((url) => ({ url }))).map(({ url }) => url);
+
+    expect(add("a", "b")).toEqual(["a", "b"]);
+    expect(add("c")).toEqual(["c", "a", "b"]);
+
+    room.updatePlaybackSchedulePlay({ type: "PLAY", audioSource: "a", trackTimeSeconds: 0 }, 0);
+    expect(add("d", "e")).toEqual(["c", "a", "d", "e", "b"]);
+
+    room.updatePlaybackSchedulePause({ type: "PAUSE", audioSource: "a", trackTimeSeconds: 0 }, 0);
+    expect(add("f")).toEqual(["c", "a", "f", "d", "e", "b"]);
+  });
+});
+
 describe("reorderAudioSource", () => {
   it("should reorder audio sources when lengths match", () => {
     const room = new RoomManager(ROOM_ID);

@@ -4,11 +4,17 @@ import { uploadAudioFile } from "@/lib/api";
 import { cn, trimFileName } from "@/lib/utils";
 import { useCanMutate } from "@/store/global";
 import { useRoomStore } from "@/store/room";
-import { CloudUpload, Plus } from "lucide-react";
+import { CloudUpload, Plus, Upload } from "lucide-react";
 import { useId, useState } from "react";
 import { toast } from "sonner";
+import { buttonVariants } from "./ui/button";
 
-export const AudioUploaderMinimal = () => {
+interface AudioUploaderMinimalProps {
+  /** A small button for phones and tablets, in place of the drop area. */
+  isButton?: boolean;
+}
+
+export const AudioUploaderMinimal = ({ isButton }: AudioUploaderMinimalProps) => {
   const inputId = useId();
   const [isDragging, setIsDragging] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
@@ -82,6 +88,35 @@ export const AudioUploaderMinimal = () => {
     handleFileUpload(file);
   };
 
+  const input = (
+    <input
+      id={inputId}
+      type="file"
+      accept="audio/mpeg,audio/mp3,audio/wav,audio/aac,audio/ogg,audio/webm,audio/flac,.mp3,.wav,.m4a,.aac,.ogg,.webm,.flac"
+      onChange={onInputChange}
+      disabled={isUploading || isDisabled}
+      className="sr-only"
+    />
+  );
+
+  if (isButton) {
+    return (
+      <label
+        className={cn(
+          buttonVariants({ size: "sm", variant: "secondary" }),
+          "relative cursor-pointer has-focus-visible:ring-2 has-focus-visible:ring-white/80 lg:hidden"
+        )}
+      >
+        {isUploading ? <CloudUpload className="animate-pulse" aria-hidden /> : <Upload aria-hidden />}
+        <span>
+          {isUploading ? "Uploading..." : "Upload"}
+          {!isUploading && <span className="max-sm:sr-only"> audio</span>}
+        </span>
+        {input}
+      </label>
+    );
+  }
+
   return (
     <div
       className={cn(
@@ -118,14 +153,7 @@ export const AudioUploaderMinimal = () => {
         </div>
       </label>
 
-      <input
-        id={inputId}
-        type="file"
-        accept="audio/mpeg,audio/mp3,audio/wav,audio/aac,audio/ogg,audio/webm,audio/flac,.mp3,.wav,.m4a,.aac,.ogg,.webm,.flac"
-        onChange={onInputChange}
-        disabled={isUploading || isDisabled}
-        className="sr-only"
-      />
+      {input}
     </div>
   );
 };

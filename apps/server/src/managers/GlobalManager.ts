@@ -35,9 +35,7 @@ export class GlobalManager {
         () => this.scheduleRoomCleanup(roomId)
       );
       if (IS_DEMO_MODE) {
-        for (const filename of AUDIO_FILENAMES) {
-          room.addAudioSource({ url: `/audio/${encodeURIComponent(filename)}` });
-        }
+        room.addAudioSource(...AUDIO_FILENAMES.map((name) => ({ url: `/audio/${encodeURIComponent(name)}` })));
       }
       this.rooms.set(roomId, room);
     }

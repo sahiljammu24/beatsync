@@ -20,8 +20,7 @@ describe("BackupManager (Simplified Tests)", () => {
       const room1 = globalManager.getOrCreateRoom("test-1");
       const room2 = globalManager.getOrCreateRoom("test-2");
 
-      room1.addAudioSource({ url: "https://example.com/audio1.mp3" });
-      room1.addAudioSource({ url: "https://example.com/audio2.mp3" });
+      room1.addAudioSource({ url: "https://example.com/audio1.mp3" }, { url: "https://example.com/audio2.mp3" });
       room2.addAudioSource({ url: "https://example.com/audio3.mp3" });
 
       // Get backup state from rooms
@@ -45,8 +44,7 @@ describe("BackupManager (Simplified Tests)", () => {
     it("should restore rooms and audio sources correctly", () => {
       // Create initial state
       const room = globalManager.getOrCreateRoom("restore-test");
-      room.addAudioSource({ url: "https://example.com/restore1.mp3" });
-      room.addAudioSource({ url: "https://example.com/restore2.mp3" });
+      room.addAudioSource({ url: "https://example.com/restore1.mp3" }, { url: "https://example.com/restore2.mp3" });
 
       // Get the backup state
       const backupState = room.createBackup();
@@ -57,9 +55,7 @@ describe("BackupManager (Simplified Tests)", () => {
 
       // Manually restore (simulating what BackupManager.restoreState does)
       const restoredRoom = globalManager.getOrCreateRoom("restore-test");
-      backupState.audioSources.forEach((source) => {
-        restoredRoom.addAudioSource(source);
-      });
+      restoredRoom.setAudioSources(backupState.audioSources);
 
       // Verify restoration
       const restoredState = restoredRoom.getState();

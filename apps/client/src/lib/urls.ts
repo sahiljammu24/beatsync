@@ -30,7 +30,7 @@ export function getInviteUrl(): string {
 
 /** Links that open a chat or mail app with the invite written out. */
 export function getShareTargets(roomId: string, url: string) {
-  const text = encodeURIComponent(`Listen with me on Beatsync, room ${roomId}`);
+  const text = encodeURIComponent(`Listen with me on PlayTogether, room ${roomId}`);
   const link = encodeURIComponent(url);
   return [
     { label: "WhatsApp", href: `https://wa.me/?text=${text}%0A${link}` },

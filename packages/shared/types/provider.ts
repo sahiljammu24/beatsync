@@ -94,6 +94,13 @@ export const YouTubeResultsSchema = z.object({
 });
 export type YouTubeResultsType = z.infer<typeof YouTubeResultsSchema>;
 
+export interface SuggestionsResponseType {
+  /** Whose music the songs are like. Left out when they are just popular on YouTube. */
+  artist?: string;
+  /** Without a videoId, YouTube has to be searched for the name first. */
+  songs: { videoId?: string; title: string; channel: string; thumbnail: string }[];
+}
+
 export const StreamResponseSchema = z.object({
   success: z.boolean(),
   data: z.object({

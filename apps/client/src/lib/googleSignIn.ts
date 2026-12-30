@@ -25,11 +25,11 @@ const getGoogle = () => (window as { google?: { accounts?: { oauth2?: GoogleOAut
 
 /** Load it before the button is pressed: browsers block a sign-in window that opens too long after the press. */
 export const loadGoogle = () =>
-  new Promise<void>((resolve, reject) => {
-    if (getGoogle()) return resolve();
+  new Promise<true>((resolve, reject) => {
+    if (getGoogle()) return resolve(true);
     const script = document.createElement("script");
     script.src = "https://accounts.google.com/gsi/client";
-    script.onload = () => resolve();
+    script.onload = () => resolve(true);
     script.onerror = () => {
       script.remove();
       reject(new Error("Couldn't reach Google. Check your connection or ad blocker, then try again."));
@@ -56,7 +56,7 @@ export const signIn = () =>
           if (response.error) return reject(new Error("Google couldn't sign you in. Try again."));
           if (!google.hasGrantedAllScopes(response, SCOPE)) {
             return reject(
-              new Error("Beatsync needs permission to view your YouTube account. Sign in again and tick it.")
+              new Error("PlayTogether needs permission to view your YouTube account. Sign in again and tick it.")
             );
           }
           resolve({
@@ -72,21 +72,27 @@ export const signIn = () =>
       .requestAccessToken();
   });
 
-/** Also takes back the permission given to Beatsync. */
+/** Also takes back the permission given to PlayTogether. */
 export const signOut = ({ accessToken }: SignIn) => getGoogle()?.revoke(accessToken, () => {});
 
 export interface MyPlaylist {
   id: string;
   title: string;
   songs?: number;
+  cover?: string;
+}
+
+interface PlaylistSnippet {
+  title: string;
+  thumbnails?: { medium?: { url: string } };
 }
 
 interface PlaylistsPage {
-  items?: { id: string; snippet: { title: string }; contentDetails: { itemCount: number } }[];
+  items?: { id: string; snippet: PlaylistSnippet; contentDetails: { itemCount: number } }[];
   nextPageToken?: string;
 }
 
-/** Asked straight from this browser, so the list never passes through the Beatsync server. */
+/** Asked straight from this browser, so the list never passes through the PlayTogether server. */
 export const getMyPlaylists = async ({ accessToken }: SignIn): Promise<MyPlaylist[]> => {
   const playlists: MyPlaylist[] = [{ id: "LL", title: "Liked videos" }]; // YouTube's fixed ID, missing from its list
   let pageToken = "";
@@ -97,7 +103,12 @@ export const getMyPlaylists = async ({ accessToken }: SignIn): Promise<MyPlaylis
     if (!response.ok) throw new Error("Couldn't load your playlists. Try again.");
     const page = (await response.json()) as PlaylistsPage;
     for (const { id, snippet, contentDetails } of page.items ?? []) {
-      playlists.push({ id, title: snippet.title, songs: contentDetails.itemCount });
+      playlists.push({
+        id,
+        title: snippet.title,
+        songs: contentDetails.itemCount,
+        cover: contentDetails.itemCount > 0 ? snippet.thumbnails?.medium?.url : undefined, // else a grey placeholder
+      });
     }
     pageToken = page.nextPageToken ?? "";
   } while (pageToken);

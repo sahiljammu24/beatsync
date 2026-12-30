@@ -6,6 +6,7 @@ import { AudioUploaderMinimal } from "../AudioUploaderMinimal";
 import { Separator } from "../ui/separator";
 import { ConnectedUsersList } from "./ConnectedUsersList";
 import { GlobalVolumeControl } from "./GlobalVolumeControl";
+import { LiveAudio } from "./LiveAudio";
 import { PlaybackPermissions } from "./PlaybackPermissions";
 
 interface LeftProps {
@@ -29,12 +30,14 @@ export const Left = ({ className }: LeftProps) => {
         <Separator className="bg-neutral-800/50" />
       </div>
 
+      <LiveAudio />
+
       <ConnectedUsersList />
 
       <div className="mt-auto space-y-3 p-3">
         <p className="px-1 text-xs text-neutral-400">{"Use this device's own speakers. Bluetooth adds delay."}</p>
 
-        {/* On mobile the uploader sits with the queue */}
+        {/* On mobile the uploader sits under the search box */}
         <div className="hidden lg:block">
           <AudioUploaderMinimal />
         </div>

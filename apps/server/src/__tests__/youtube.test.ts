@@ -61,9 +61,23 @@ describe("YouTube songs", () => {
     expect(requests()).toHaveLength(1);
   });
 
-  it("takes a Google sign-in from admins only, and keeps it out of the logs", async () => {
-    const { room, admin, guest, fetchMock } = setup(200, { items: [] });
-    room.setPlaybackControls("EVERYONE");
+  it("finds a suggested song by name, and only asks for it when a guest picks it", async () => {
+    const found = { id: { videoId: VIDEO_ID }, snippet: { title: "Song", channelTitle: "Artist", thumbnails: {} } };
+    const { room, admin, guest } = setup(200, { items: [found], title: "Song", author_name: "Artist - Topic" });
+    const pick = JSON.stringify({ type: "ADD_SONG_BY_NAME", name: "Artist Suggested", accessToken: "token" });
+
+    await handleMessage(guest, pick, createMockServer());
+    await Bun.sleep(5);
+    expect(room.getAudioSources()).toEqual([]);
+    expect(room.getFullChatHistory().map(({ videoId }) => videoId)).toEqual([VIDEO_ID]);
+
+    await handleMessage(admin, pick, createMockServer());
+    await Bun.sleep(5);
+    expect(room.getAudioSources().map((source) => source.url)).toEqual([SONG_URL]);
+  });
+
+  it("adds playlists only for people who control the music, and keeps sign-ins out of the logs", async () => {
+    const { admin, guest, fetchMock } = setup(200, { items: [] });
     const logs = [spyOn(console, "log"), spyOn(console, "error")];
     const message = JSON.stringify({ type: "ADD_YOUTUBE_PLAYLIST", playlistId: "LL", accessToken: "secret-token" });
 
@@ -71,6 +85,9 @@ describe("YouTube songs", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     await handleMessage(admin, message, createMockServer());
     expect(fetchMock).toHaveBeenCalledTimes(1);
+    const byName = JSON.stringify({ type: "ADD_SONG_BY_NAME", name: "Artist Song", accessToken: "secret-token" });
+    await handleMessage(guest, byName, createMockServer());
+    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toContain("secret-token");
   });
 

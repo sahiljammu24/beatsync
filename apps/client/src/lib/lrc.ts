@@ -9,16 +9,15 @@ export function parseLrc(raw: string): LrcLine[] {
   const lines: LrcLine[] = [];
 
   for (const line of raw.split("\n")) {
-    const match = /^\[(\d{2}):(\d{2})\.(\d{2})\](.*)$/.exec(line.trim());
+    const match = /^\[(\d{2}):(\d{2}\.\d{2,3})\](.*)$/.exec(line.trim());
     if (!match) continue;
 
     const minutes = parseInt(match[1], 10);
-    const seconds = parseInt(match[2], 10);
-    const centiseconds = parseInt(match[3], 10);
-    const text = match[4].trim().replaceAll("\\n", "\n");
+    const seconds = parseFloat(match[2]);
+    const text = match[3].trim().replaceAll("\\n", "\n");
     if (!text) continue;
 
-    const time = minutes * 60 + seconds + centiseconds / 100;
+    const time = minutes * 60 + seconds;
     lines.push({ time, text });
   }
 

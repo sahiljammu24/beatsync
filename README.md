@@ -1,46 +1,73 @@
-# Beatsync
+# PlayTogether
 
-Beatsync is a high-precision web audio player built for multi-device playback. The official app is [beatsync.gg](https://www.beatsync.gg/).
+One song on every device, in time. Open the same room on your phones, laptops and tablets, and PlayTogether plays the music on all of them at the same moment, like one set of speakers.
 
-https://github.com/user-attachments/assets/2aa385a7-2a07-4ab5-80b1-fda553efc57b
+Try it: [beatsync-nine-azure.vercel.app](https://beatsync-nine-azure.vercel.app). The first visit after a quiet spell can take about a minute, while the server wakes up.
 
-## Features
+## What it does
 
-- **Millisecond-accurate synchronization**: Abstracts [NTP-inspired](https://en.wikipedia.org/wiki/Network_Time_Protocol) time synchronization primitives to achieve a high degree of accuracy
-- **Cross-platform**: Works on any device with a modern browser (Chrome recommended for best performance)
-- **Spatial audio:** Allows controlling device volumes through a virtual listening source for interesting sonic effects
-- **Polished interface**: Smooth loading states, status indicators, and all UI elements come built-in
-- **Self-hostable**: Run your own instance with a few commands
+**Rooms**
 
+- Start a room and invite people with a link, a QR code or its 6-digit number. No account needed.
+- Choose whether everyone or only admins control the music. Others can ask for songs in the chat.
+- Share the sound of a browser tab live with the whole room.
+- Send emoji that float up on everyone's screen.
 
-> [!NOTE]
-> Beatsync is in early development. Mobile support is working, but experimental. Please consider creating an issue or contributing with a PR if you run into problems!
+**Music**
 
-## Quickstart
+- Paste a YouTube or YouTube Music link, or upload your own files.
+- Search YouTube by name and add playlists (the first 200 songs) after signing in with Google.
+- Get suggestions that match the last song played, added or moved.
+- Like songs in the queue. Anyone can, and the most liked play next.
+- Follow the lyrics in full screen, from [LRCLIB](https://lrclib.net). The song's name is sent there to find them.
+- Save a queue of YouTube songs in your browser and add it again in any room.
+- Paste a song list or CSV file, and PlayTogether looks for the songs on [Audius](https://audius.co).
 
-This project uses [Turborepo](https://turbo.build/repo).
+**Sound**
 
-Fill in the `.env` file in `apps/client` with the following:
+- Devices compare clocks with the server all the time, so they play within milliseconds of each other.
+- Move the sound around the room by giving each device its own volume.
+- Set a sleep timer that stops the music for everyone.
+- The screen stays on while the room is open, in browsers that allow it.
+
+Use each device's own speakers. Bluetooth adds a delay.
+
+## Run it on your computer
+
+You need [Bun](https://bun.sh). Create `apps/client/.env`:
 
 ```sh
 NEXT_PUBLIC_API_URL=http://localhost:8080
 NEXT_PUBLIC_WS_URL=ws://localhost:8080/ws
 ```
 
-Run the following commands to start the server and client:
+Then:
 
 ```sh
-bun install          # installs once for all workspaces
-bun dev              # starts both client (:3000) and server (:8080)
+bun install    # once
+bun dev        # website on http://localhost:3000, server on port 8080
+bun run test   # all tests
 ```
 
-"Import playlist" takes a pasted song list or an exported CSV and looks for the same songs on [Audius](https://audius.co), or on `PROVIDER_URL` if set.
+YouTube links work right away. Google sign-in and uploads need the setup below.
 
-The search box searches YouTube. Pasting a YouTube or YouTube Music song link works without setup. To search by name or paste a playlist link (first 200 songs, public or unlisted), enable "YouTube Data API v3" in the [Google Cloud console](https://console.cloud.google.com/apis/library), create an API key, and put it in `apps/server/.env` as `YOUTUBE_API_KEY=`. A free key allows about 100 searches a day. People who can't add songs can still search: their pick appears in the chat as a request that an admin can add. Choosing a song already in the queue asks an admin to play it.
+### Google sign-in
 
-Admins can also sign in with Google to add their own playlists, private ones included. This is off until you set it up in the same Google Cloud project: create an OAuth client ID of type "Web application", add the website's address (and `http://localhost:3000` for development) under "Authorized JavaScript origins", and build the website with `NEXT_PUBLIC_GOOGLE_CLIENT_ID=` set to it. Origins must be `https` or localhost. The client ID isn't a secret; the client secret isn't used. Until Google verifies the app, only the test users you list can sign in without limits or warnings.
+Searching by name, adding playlists and adding a suggested song use the Google sign-in of the person asking. There is no server key.
 
-Uploads need S3-compatible storage. To keep them in a local folder during development, put this in `apps/server/.env` and run `bun run dev:storage` from `apps/server` before starting the server:
+1. In the [Google Cloud console](https://console.cloud.google.com/apis/library), enable "YouTube Data API v3".
+2. Create an OAuth client ID of type "Web application".
+3. Under "Authorized JavaScript origins", add your website's address, and `http://localhost:3000` for development. Addresses must be `https` or localhost.
+4. Set `NEXT_PUBLIC_GOOGLE_CLIENT_ID` to the client ID and build the website again. The client ID isn't a secret. The client secret isn't used.
+
+Limits to know about:
+
+- Until Google verifies the app, only the test users you list can sign in, up to 100.
+- Everyone shares your Google project's free daily limit, about 100 searches. Adding a suggested song counts as one search.
+
+### Uploads
+
+Uploads need S3-compatible storage. To use a local folder during development, put this in `apps/server/.env` and run `bun run dev:storage` from `apps/server` before starting the server:
 
 ```sh
 S3_BUCKET_NAME=beatsync-local
@@ -50,22 +77,32 @@ S3_ACCESS_KEY_ID=local
 S3_SECRET_ACCESS_KEY=local
 ```
 
-### Going online
+## Put it online
 
 The website runs on [Vercel](https://vercel.com). The server keeps rooms in memory and holds connections open, so it needs a host that runs one copy all the time, such as [Render](https://render.com). Set up the server first, because the website needs its address.
 
-1. **Server:** create a web service from this repository's `Dockerfile`, with exactly one instance. Add `YOUTUBE_API_KEY`. For uploads and room backups, also add the five `S3_` values from above with your real storage, and allow `GET` and `PUT` from your website's address in the storage's CORS settings.
-2. **Website:** import the repository in Vercel, set the root directory to `apps/client`, and add these before the first build:
+1. **Server:** create a web service from this repository's `Dockerfile`, with exactly one instance. For uploads and room backups, also add the five `S3_` values from above with your real storage, and allow `GET` and `PUT` from your website's address in the storage's CORS settings.
+2. **Website:** import the repository in Vercel, set the root directory to `apps/client`, and add these before the first build, plus `NEXT_PUBLIC_GOOGLE_CLIENT_ID` if you use Google sign-in:
 
 ```sh
 NEXT_PUBLIC_API_URL=https://your-server-address
 NEXT_PUBLIC_WS_URL=wss://your-server-address/ws
 ```
 
-Online, the server doesn't tell visitors which rooms exist or who is in them.
+Without storage, rooms are lost whenever the server restarts. Online, the server doesn't tell visitors which rooms exist or who is in them.
 
-| Directory         | Purpose                                                        |
-| ----------------- | -------------------------------------------------------------- |
-| `apps/server`     | Bun HTTP + WebSocket server                                    |
-| `apps/client`     | Next.js frontend with Tailwind & Shadcn/ui                     |
-| `packages/shared` | Type-safe schemas and functions shared between client & server |
+## How the code is laid out
+
+| Folder            | What's in it                                        |
+| ----------------- | --------------------------------------------------- |
+| `apps/client`     | Website: Next.js, Tailwind and Shadcn/ui            |
+| `apps/server`     | Server: Bun, HTTP and WebSocket                     |
+| `packages/shared` | Message formats used by both the website and server |
+
+- New songs go right after the current one, or on top of the queue when nothing has played.
+- Suggestions look up the song's artist on Deezer, which needs no account. If the artist isn't known there, popular YouTube songs are shown instead.
+- Playlist import searches Audius, or `PROVIDER_URL` if it is set.
+
+## Credits
+
+PlayTogether is built on [Beatsync](https://github.com/freeman-jiang/beatsync) by Freeman Jiang, and some code names still say `beatsync`. Both are under the [MIT License](LICENSE).

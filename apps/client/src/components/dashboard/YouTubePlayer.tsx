@@ -22,7 +22,7 @@ const getGoal = (): VideoGoal | null => {
 };
 
 /** Shown while a YouTube song is selected. YouTube requires its player to stay visible, at least 200px each way. */
-export const YouTubePlayer = ({ isFullScreen }: { isFullScreen: boolean }) => {
+export const YouTubePlayer = ({ isFullScreen, hasLyrics }: { isFullScreen: boolean; hasLyrics: boolean }) => {
   const host = useRef<HTMLDivElement>(null);
   const [isStuck, setIsStuck] = useState(false);
   const isSelected = useGlobalStore((state) => !!getYouTubeId(state.selectedAudioUrl));
@@ -44,7 +44,7 @@ export const YouTubePlayer = ({ isFullScreen }: { isFullScreen: boolean }) => {
       className={cn(
         // Only restyled for full screen: moving the player in the page would reload it
         isFullScreen
-          ? "flex min-h-0 flex-1 flex-col"
+          ? cn("flex min-h-0 flex-1 flex-col", hasLyrics && "max-lg:flex-none")
           : "shrink-0 bg-neutral-950 lg:absolute lg:bottom-3 lg:left-3 lg:w-[296px]",
         !isSelected && "hidden"
       )}
@@ -58,7 +58,9 @@ export const YouTubePlayer = ({ isFullScreen }: { isFullScreen: boolean }) => {
         ref={host}
         className={cn(
           "w-full overflow-hidden bg-black",
-          isFullScreen ? "min-h-[200px] flex-1" : "h-[200px] lg:rounded-md"
+          isFullScreen
+            ? cn("min-h-[200px] flex-1", hasLyrics && "max-lg:aspect-video max-lg:flex-none")
+            : "h-[200px] lg:rounded-md"
         )}
       />
     </div>

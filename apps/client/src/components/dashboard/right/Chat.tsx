@@ -12,6 +12,7 @@ import { ArrowUp, ChevronDown, MessageCircle } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { ClientActionEnum, getYouTubeId } from "@beatsync/shared";
+import { ReactionBar } from "../Reactions";
 import { SongRequest } from "./SongRequest";
 
 // Constants
@@ -332,8 +333,9 @@ export const Chat = () => {
       {/* Input Area - Fixed at bottom */}
       <div
         ref={inputAreaRef}
-        className="absolute bottom-0 left-0 right-0 border-t border-neutral-800/50 p-2 pt-3 bg-neutral-900 z-10"
+        className="absolute bottom-0 left-0 right-0 border-t border-neutral-800/50 p-2 pt-1 bg-neutral-900 z-10"
       >
+        <ReactionBar className="mb-1" />
         <div className="flex items-end gap-2">
           <div className="flex-1 relative">
             <textarea

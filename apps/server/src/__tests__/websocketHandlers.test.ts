@@ -48,8 +48,7 @@ describe("WebSocket Handlers (Simplified Tests)", () => {
       // Create a room with audio sources (simulating restored state)
       const roomId = "restored-room";
       const room = globalManager.getOrCreateRoom(roomId);
-      room.addAudioSource({ url: "https://example.com/song1.mp3" });
-      room.addAudioSource({ url: "https://example.com/song2.mp3" });
+      room.addAudioSource({ url: "https://example.com/song1.mp3" }, { url: "https://example.com/song2.mp3" });
 
       const mockServer = createMockServer();
       const ws = createMockWs({ clientId: "client-123", username: "returningUser", roomId });

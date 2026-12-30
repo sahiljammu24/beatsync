@@ -47,6 +47,10 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
+  /* Reactions */
+  --animate-float-up: float-up 3s ease-out forwards;
+  --animate-fade-away: fade-away 2s ease-in forwards;
+
   /* Sound wave animations */
   --animate-sound-wave-1: sound-wave-1 1.2s ease-in-out infinite;
   --animate-sound-wave-2: sound-wave-2 1.4s ease-in-out infinite;
@@ -164,6 +168,31 @@
       opacity: 0;
     }
     50% {
+      opacity: 0;
+    }
+  }
+
+  /* Reactions */
+  @keyframes float-up {
+    0% {
+      opacity: 0;
+      transform: translateY(0) scale(0.6);
+    }
+    15% {
+      opacity: 1;
+      transform: translateY(-8vh) scale(1);
+    }
+    70% {
+      opacity: 1;
+    }
+    100% {
+      opacity: 0;
+      transform: translateY(-55vh) scale(1);
+    }
+  }
+
+  @keyframes fade-away {
+    to {
       opacity: 0;
     }
   }

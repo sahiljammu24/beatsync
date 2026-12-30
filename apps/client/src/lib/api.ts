@@ -8,6 +8,7 @@ import {
   UploadCompleteResponseType,
   UploadCompleteType,
   UploadUrlResponseType,
+  SuggestionsResponseType,
 } from "@beatsync/shared";
 import axios from "axios";
 import { getApiUrl, toReachableUrl } from "./urls";
@@ -71,6 +72,13 @@ export const uploadAudioFile = async (data: { file: File; roomId: string }) => {
 
 export const matchSongs = async (songs: SongType[]) =>
   (await baseAxios.post<MatchSongsResponseType>("/match-songs", { songs })).data;
+
+export const fetchSuggestions = async (request: {
+  country?: string;
+  title?: string;
+  videoId?: string;
+  accessToken?: string;
+}) => (await baseAxios.post<SuggestionsResponseType>("/suggestions", request)).data;
 
 export const fetchAudio = async (url: string) => {
   try {

@@ -31,12 +31,7 @@ export const handleLoadDefaultTracks: HandlerFunction<ExtractWSRequestFrom["LOAD
     return;
   }
 
-  // Append only new sources
-  for (const src of toAdd) {
-    room.addAudioSource(src);
-  }
-
-  const updated = room.getAudioSources();
+  const updated = room.addAudioSource(...toAdd);
 
   sendBroadcast({
     server,

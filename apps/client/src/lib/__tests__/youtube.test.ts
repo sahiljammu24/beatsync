@@ -1,4 +1,4 @@
-import { extractFileNameFromUrl } from "@/lib/utils";
+import { extractFileNameFromUrl, findChangedSong, splitSongName } from "@/lib/utils";
 import { catchUpRate } from "@/lib/youtube";
 import { getYouTubeId, getYouTubePlaylistId, youTubeSongUrl } from "@beatsync/shared";
 import { expect, it } from "bun:test";
@@ -40,4 +40,20 @@ it("speeds up when behind, slows down when ahead, and settles", () => {
   expect(catchUpRate(0.01, false)).toBe(1); // jitter while in time
   expect(catchUpRate(0.01, true)).toBe(1.05); // still closing the gap
   expect(catchUpRate(0.004, true)).toBe(1);
+});
+
+it("splits a song name into artist and title only when both are there", () => {
+  expect(splitSongName("Daft Punk - Get Lucky - Live")).toEqual({ artist: "Daft Punk", title: "Get Lucky - Live" });
+  expect(splitSongName("Jay-Z")).toEqual({ title: "Jay-Z" });
+  expect(splitSongName(" - Intro")).toEqual({ title: " - Intro" });
+});
+
+it("finds the song that was added or moved, and ignores removals", () => {
+  const queue = ["a", "b", "c", "d"];
+  expect(findChangedSong(queue, ["a", "new", "b", "c", "d"])).toBe("new");
+  expect(findChangedSong(queue, ["d", "a", "b", "c"])).toBe("d"); // moved up
+  expect(findChangedSong(queue, ["b", "c", "a", "d"])).toBe("a"); // moved down
+  expect(findChangedSong(queue, ["a", "c", "b", "d"])).toBe("c"); // neighbours
+  expect(findChangedSong(queue, ["a", "c", "d"])).toBeUndefined();
+  expect(findChangedSong(queue, [...queue])).toBeUndefined();
 });

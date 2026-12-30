@@ -8,7 +8,7 @@ const BLACK = "#120e0d";
 const CORAL = "#ff7a50";
 const PAPER = "#fbf7fc";
 
-/** The picture chat apps show under a Beatsync link. */
+/** The picture chat apps show under a PlayTogether link. */
 export const renderShareImage = (roomId?: string) => {
   const isRoom = !!roomId && validateFullRoomId(roomId);
   return new ImageResponse(
@@ -39,7 +39,7 @@ export const renderShareImage = (roomId?: string) => {
           }}
         />
       ))}
-      <div style={{ fontSize: 40 }}>Beatsync</div>
+      <div style={{ fontSize: 40 }}>PlayTogether</div>
       <div style={{ display: "flex", flexDirection: "column" }}>
         <div style={{ fontSize: isRoom ? 56 : 88, lineHeight: 1.1, maxWidth: 700 }}>
           {isRoom ? "Listen with me in room" : "One song on every device, in time"}

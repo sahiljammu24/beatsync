@@ -43,7 +43,7 @@ export const RoomQRCode = () => {
 
   const handleShare = async () => {
     try {
-      await navigator.share({ title: `Beatsync room ${roomId}`, url: roomUrl });
+      await navigator.share({ title: `PlayTogether room ${roomId}`, url: roomUrl });
     } catch {
       // Share sheet dismissed
     }

@@ -1,14 +1,19 @@
 import { ClientActionEnum } from "@beatsync/shared";
+import { handleAddSavedSongs } from "@/websocket/handlers/handleAddSavedSongs";
+import { handleAddSongByName } from "@/websocket/handlers/handleAddSongByName";
 import { handleAddYouTubePlaylist } from "@/websocket/handlers/handleAddYouTubePlaylist";
 import { handleAddYouTubeSong } from "@/websocket/handlers/handleAddYouTubeSong";
 import { handleAudioSourceLoaded } from "@/websocket/handlers/handleAudioSourceLoaded";
 import { handleDeleteAudioSources } from "@/websocket/handlers/handleDeleteAudioSources";
+import { handleLikeSong } from "@/websocket/handlers/handleLikeSong";
 import { handleLoadDefaultTracks } from "@/websocket/handlers/handleLoadDefaultTracks";
+import { handleReact } from "@/websocket/handlers/handleReact";
 import { handleSearchMusic } from "@/websocket/handlers/handleSearchMusic";
 import { handleSendChatMessage } from "@/websocket/handlers/handleSendChatMessage";
 import { handleSendIp } from "@/websocket/handlers/handleSendIp";
 import { handleSetAdmin } from "@/websocket/handlers/handleSetAdmin";
 import { handleSetPlaybackControls } from "@/websocket/handlers/handleSetPlaybackControls";
+import { handleSetSleepTimer } from "@/websocket/handlers/handleSetSleepTimer";
 import { handleStreamMusic } from "@/websocket/handlers/handleStreamMusic";
 import { handleMoveClient } from "@/websocket/handlers/moveClient";
 import { handleNTPRequest } from "@/websocket/handlers/ntpRequest";
@@ -120,6 +125,31 @@ export const WS_REGISTRY: WebsocketRegistry = {
   [ClientActionEnum.enum.ADD_YOUTUBE_SONG]: {
     handle: handleAddYouTubeSong,
     description: "Add a YouTube or YouTube Music song to the queue",
+  },
+
+  [ClientActionEnum.enum.ADD_SONG_BY_NAME]: {
+    handle: handleAddSongByName,
+    description: "Find a song on YouTube by its name and add it to the queue",
+  },
+
+  [ClientActionEnum.enum.ADD_SAVED_SONGS]: {
+    handle: handleAddSavedSongs,
+    description: "Add the YouTube songs of a queue saved on someone's device",
+  },
+
+  [ClientActionEnum.enum.LIKE_SONG]: {
+    handle: handleLikeSong,
+    description: "Like a waiting song so it plays sooner, or take the like back",
+  },
+
+  [ClientActionEnum.enum.REACT]: {
+    handle: handleReact,
+    description: "Show an emoji on every screen in the room",
+  },
+
+  [ClientActionEnum.enum.SET_SLEEP_TIMER]: {
+    handle: handleSetSleepTimer,
+    description: "Pause the music for everyone after some minutes",
   },
 
   [ClientActionEnum.enum.SET_GLOBAL_VOLUME]: {

@@ -2,7 +2,7 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useFullScreen } from "@/hooks/useFullScreen";
 import { cn } from "@/lib/utils";
 import { useUnreadChat } from "@/store/chat";
-import { useGlobalStore } from "@/store/global";
+import { useGlobalStore, useLiveStreamer } from "@/store/global";
 import { getYouTubeId } from "@beatsync/shared";
 import { ListMusic, MessageCircle, SlidersHorizontal, Users } from "lucide-react";
 import { motion } from "motion/react";
@@ -13,7 +13,9 @@ import { SyncProgress } from "../ui/SyncProgress";
 import { BeatFlash } from "./BeatFlash";
 import { Bottom } from "./Bottom";
 import { Left } from "./Left";
+import { Lyrics, useLyrics } from "./Lyrics";
 import { Main } from "./Main";
+import { FloatingReactions } from "./Reactions";
 import { Right, UnreadDot } from "./Right";
 import { Chat } from "./right/Chat";
 import { SpatialAudio } from "./right/SpatialAudio";
@@ -35,6 +37,9 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
   const isLoadingAudio = useGlobalStore((state) => state.isInitingSystem);
   const hasUserStartedSystem = useGlobalStore((state) => state.hasUserStartedSystem);
   const [mobileTab, setMobileTab] = useState("music");
+  // Kept here, since everything below is rebuilt after a lost connection
+  const [hasTip, setHasTip] = useState(true);
+  const closeTip = hasTip ? () => setHasTip(false) : undefined;
 
   const hasYouTubeSongs = useGlobalStore((state) => state.audioSources.some((it) => getYouTubeId(it.source.url)));
   const selectedAudioUrl = useGlobalStore((state) => state.selectedAudioUrl);
@@ -45,9 +50,14 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
   const isFullScreen = fullScreen.isOn && isReady;
   const hasUnreadChat = useUnreadChat(mobileTab === "chat" && !isFullScreen);
 
+  const isLive = !!useLiveStreamer();
+  const [hasLyricsOpen, setHasLyricsOpen] = useState(true);
+  const { lyrics, message } = useLyrics(isFullScreen && hasLyricsOpen && !isLive);
+
   return (
     <div className="w-full h-dvh flex flex-col text-white bg-neutral-950">
       <BeatFlash />
+      <FloatingReactions />
       {!isFullScreen && <TopBar roomId={roomId} />}
 
       {/* Show SyncProgress during reconnection (when user has already started but lost sync) */}
@@ -61,16 +71,30 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
           transition={{ duration: 0.3 }}
         >
           <Tabs value={mobileTab} onValueChange={setMobileTab} className="min-h-0 flex-1 gap-0">
-            <div className="relative flex min-h-0 flex-1 flex-col">
+            <div className={cn("relative flex min-h-0 flex-1 flex-col", lyrics && "lg:flex-row")}>
               {/* Above the panel on phones, under the left column on desktop */}
-              {hasYouTubeSongs && <YouTubePlayer isFullScreen={isFullScreen} />}
+              {hasYouTubeSongs && <YouTubePlayer isFullScreen={isFullScreen} hasLyrics={!!lyrics} />}
               {isFullScreen && !isYouTubeSelected && (
-                <div className="flex min-h-0 flex-1 items-center justify-center p-6">
+                <div
+                  className={cn(
+                    "flex min-h-0 flex-1 items-center justify-center p-6",
+                    lyrics && "max-lg:flex-none max-lg:p-4"
+                  )}
+                >
                   <Artwork
                     url={selectedAudioUrl}
-                    className="size-[min(24rem,80vw,50dvh)] rounded-2xl [&_svg]:size-1/3"
+                    className={cn(
+                      "size-[min(24rem,80vw,50dvh)] rounded-2xl [&_svg]:size-1/3",
+                      lyrics && "max-lg:size-[min(10rem,20dvh)]"
+                    )}
                   />
                 </div>
+              )}
+              {lyrics && <Lyrics key={selectedAudioUrl} lyrics={lyrics} />}
+              {message && !lyrics && (
+                <p role="status" className="shrink-0 px-4 py-2 text-center text-xs text-neutral-400">
+                  {message}
+                </p>
               )}
 
               {/* Hidden rather than removed in full screen, so searches and drafts stay */}
@@ -78,13 +102,13 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
                 {/* Desktop: everything side by side */}
                 <div className="hidden lg:flex lg:flex-1 lg:overflow-hidden min-h-0">
                   <Left className={cn("flex", isYouTubeSelected && "mb-[224px]")} />
-                  <Main />
+                  <Main onCloseTip={closeTip} />
                   <Right />
                 </div>
 
                 {/* Phone: one panel at a time, picked from the bar under the player */}
                 <TabsContent value="music" className="min-h-0 overflow-y-auto lg:hidden">
-                  <Main />
+                  <Main onCloseTip={closeTip} />
                 </TabsContent>
                 <TabsContent value="room" className="min-h-0 overflow-y-auto lg:hidden">
                   <Left className="flex min-h-full" />
@@ -98,10 +122,15 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
               </div>
             </div>
 
-            <Bottom isFullScreen={isFullScreen} onToggleFullScreen={fullScreen.toggle}>
+            <Bottom
+              isFullScreen={isFullScreen}
+              onToggleFullScreen={fullScreen.toggle}
+              hasLyricsOpen={hasLyricsOpen}
+              onToggleLyrics={() => setHasLyricsOpen(!hasLyricsOpen)}
+            >
               <TabsList
                 className={cn(
-                  "mt-3 -mb-2 grid h-12 w-full grid-cols-4 bg-transparent p-0 lg:hidden",
+                  "mt-1 -mb-2 grid h-12 w-full grid-cols-4 bg-transparent p-0 lg:hidden",
                   isFullScreen && "hidden"
                 )}
               >
