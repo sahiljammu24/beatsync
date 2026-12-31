@@ -4,9 +4,9 @@ import { validateFullRoomId } from "./room";
 export const SHARE_IMAGE_SIZE = { width: 1200, height: 630 };
 
 // The image renderer reads neither Tailwind nor oklch, so the theme's colors are repeated as hex
-const BLACK = "#202020";
-const ACCENT = "#c84b31";
-const PAPER = "#f8f7f4";
+const BLACK = "#120e0d";
+const CORAL = "#ff7a50";
+const PAPER = "#fbf7fc";
 
 /** The picture chat apps show under a PlayTogether link. */
 export const renderShareImage = (roomId?: string) => {
@@ -35,7 +35,7 @@ export const renderShareImage = (roomId?: string) => {
             right: 130 - size / 2,
             top: 315 - size / 2,
             borderRadius: size,
-            background: index % 2 ? BLACK : ACCENT,
+            background: index % 2 ? BLACK : CORAL,
           }}
         />
       ))}
@@ -44,7 +44,7 @@ export const renderShareImage = (roomId?: string) => {
         <div style={{ fontSize: isRoom ? 56 : 88, lineHeight: 1.1, maxWidth: 700 }}>
           {isRoom ? "Listen with me in room" : "One song on every device, in time"}
         </div>
-        {isRoom && <div style={{ fontSize: 168, lineHeight: 1.1, color: ACCENT }}>{roomId}</div>}
+        {isRoom && <div style={{ fontSize: 168, lineHeight: 1.1, color: CORAL }}>{roomId}</div>}
       </div>
       <div style={{ fontSize: 32 }}>Open the link, then press Start listening</div>
     </div>,

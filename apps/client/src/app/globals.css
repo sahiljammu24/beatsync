@@ -101,7 +101,7 @@
   --popover: var(--color-neutral-900);
   --popover-foreground: var(--color-neutral-50);
   --primary: var(--color-primary-400);
-  --primary-foreground: #fff; /* the only text that reads well on burnt red */
+  --primary-foreground: var(--color-neutral-950);
   --secondary: var(--color-neutral-700);
   --secondary-foreground: var(--color-neutral-50);
   --muted: var(--color-neutral-800);
@@ -232,77 +232,68 @@
   }
 }
 
-/* Two themes from three colors: porcelain #f8f7f4, black #202020 and burnt red #c84b31.
-   Dark, the default, is porcelain on black. Light is black on porcelain.
+/* Two themes. Dark, the default, is black and coral. Light is white and blue.
    "neutral" is the panel color and "primary" the accent, so every screen follows from here. */
 @theme static {
-  --color-white: #f8f7f4;
-  --color-neutral-50: oklch(97% 0.004 90);
-  --color-neutral-100: oklch(95% 0.004 90);
-  --color-neutral-200: oklch(91% 0.004 90);
-  --color-neutral-300: oklch(85% 0.004 90);
-  --color-neutral-400: oklch(77% 0.004 90);
-  --color-neutral-500: oklch(71% 0.004 90);
-  --color-neutral-600: oklch(51% 0.003 90);
-  --color-neutral-700: oklch(41% 0.003 90);
-  --color-neutral-800: oklch(33.5% 0.002 90);
-  --color-neutral-900: oklch(28.5% 0.002 90);
-  --color-neutral-950: #202020;
+  --color-white: oklch(98.5% 0.003 40);
+  --color-neutral-50: oklch(97.5% 0.006 40);
+  --color-neutral-100: oklch(95% 0.006 40);
+  --color-neutral-200: oklch(90% 0.006 40);
+  --color-neutral-300: oklch(83% 0.006 40);
+  --color-neutral-400: oklch(74% 0.006 40);
+  --color-neutral-500: oklch(67% 0.006 40);
+  --color-neutral-600: oklch(46% 0.006 40);
+  --color-neutral-700: oklch(36% 0.006 40);
+  --color-neutral-800: oklch(28% 0.006 40);
+  --color-neutral-900: oklch(22% 0.006 40);
+  --color-neutral-950: oklch(17% 0.006 40);
 
-  --color-primary-50: oklch(97% 0.015 33.5);
-  --color-primary-100: oklch(94% 0.03 33.5);
-  --color-primary-200: oklch(86% 0.07 33.5);
-  --color-primary-300: oklch(79% 0.12 33.5);
-  --color-primary-400: #c84b31;
-  --color-primary-500: oklch(66% 0.17 33.5);
-  --color-primary-600: oklch(45% 0.13 33.5);
-  --color-primary-700: oklch(41% 0.12 33.5);
-  --color-primary-800: oklch(38% 0.1 33.5);
-  --color-primary-900: oklch(33% 0.07 33.5);
-  --color-primary-950: oklch(28% 0.04 33.5);
+  --color-primary-50: oklch(97% 0.02 40);
+  --color-primary-100: oklch(94% 0.04 40);
+  --color-primary-200: oklch(88% 0.07 40);
+  --color-primary-300: oklch(80% 0.12 38);
+  --color-primary-400: oklch(73% 0.18 36);
+  --color-primary-500: oklch(68% 0.2 35);
+  --color-primary-600: oklch(56% 0.17 35);
+  --color-primary-700: oklch(47% 0.14 35);
+  --color-primary-800: oklch(39% 0.11 35);
+  --color-primary-900: oklch(31% 0.08 35);
+  --color-primary-950: oklch(24% 0.05 35);
 
-  /* Burnt red is too dark to read as small text on black, so text gets a lighter shade */
-  --text-color-primary-400: oklch(72% 0.15 33.5);
-
-  /* Problems are yellow, or they'd pass for the burnt red */
+  /* Problems are yellow, or they'd pass for the coral */
   --color-red-300: oklch(88% 0.13 92);
   --color-red-400: oklch(84% 0.155 88);
-}
-
-@theme inline {
-  --text-color-primary: var(--text-color-primary-400);
 }
 
 /* The light theme turns the scale around: "white" is the ink and neutral-950 the page.
    For a color that must stay white in both themes, write it as a hex value. */
 [data-theme="light"] {
-  --color-white: #202020;
-  --color-neutral-50: oklch(26% 0.003 90);
-  --color-neutral-100: oklch(29% 0.003 90);
-  --color-neutral-200: oklch(34% 0.004 90);
-  --color-neutral-300: oklch(41% 0.005 90);
-  --color-neutral-400: oklch(46% 0.006 90);
-  --color-neutral-500: oklch(50% 0.006 90);
-  --color-neutral-600: oklch(74% 0.008 90);
-  --color-neutral-700: oklch(86% 0.008 90);
-  --color-neutral-800: oklch(91.5% 0.007 90);
-  --color-neutral-900: oklch(95% 0.006 90);
-  --color-neutral-950: #f8f7f4;
+  --color-white: oklch(18% 0.004 265);
+  --color-neutral-50: oklch(22% 0.008 265);
+  --color-neutral-100: oklch(26% 0.008 265);
+  --color-neutral-200: oklch(32% 0.008 265);
+  --color-neutral-300: oklch(40% 0.008 265);
+  --color-neutral-400: oklch(47% 0.008 265);
+  --color-neutral-500: oklch(52% 0.008 265);
+  --color-neutral-600: oklch(74% 0.008 265);
+  --color-neutral-700: oklch(87% 0.008 265);
+  --color-neutral-800: oklch(92.5% 0.008 265);
+  --color-neutral-900: oklch(96.5% 0.008 265);
+  --color-neutral-950: oklch(99% 0.008 265);
 
-  --color-primary-100: oklch(95% 0.03 33.5);
-  --color-primary-200: oklch(80% 0.09 33.5);
-  --color-primary-300: oklch(43% 0.14 33.5);
-  --color-primary-500: oklch(53% 0.16 33.5);
-  --color-primary-600: oklch(43% 0.14 33.5);
-  --color-primary-700: oklch(82% 0.08 33.5);
-  --color-primary-800: oklch(88% 0.05 33.5);
-  --color-primary-900: oklch(93% 0.03 33.5);
-  --color-primary-950: oklch(96% 0.015 33.5);
+  --color-primary-100: oklch(95% 0.03 265);
+  --color-primary-200: oklch(75% 0.12 262);
+  --color-primary-300: oklch(46% 0.2 265);
+  --color-primary-400: oklch(54% 0.22 264);
+  --color-primary-500: oklch(50% 0.22 264);
+  --color-primary-600: oklch(40% 0.18 264);
+  --color-primary-700: oklch(80% 0.09 264);
+  --color-primary-800: oklch(88% 0.06 264);
+  --color-primary-900: oklch(93% 0.03 264);
+  --color-primary-950: oklch(97% 0.015 264);
 
-  --text-color-primary-400: oklch(51% 0.16 33.5);
-
-  --color-red-300: oklch(47% 0.1 80);
-  --color-red-400: oklch(49% 0.105 80);
+  --color-red-300: oklch(50% 0.19 27);
+  --color-red-400: oklch(53% 0.21 27);
 }
 
 @layer base {

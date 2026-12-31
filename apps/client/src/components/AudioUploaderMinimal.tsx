@@ -135,7 +135,7 @@ export const AudioUploaderMinimal = ({ isButton }: AudioUploaderMinimalProps) =>
           <div
             className={cn(
               "p-1.5 rounded-md flex-shrink-0",
-              isDisabled ? "bg-neutral-600 text-neutral-400" : "bg-primary-400 text-primary-foreground"
+              isDisabled ? "bg-neutral-600 text-neutral-400" : "bg-primary-400 text-neutral-950"
             )}
           >
             {isUploading ? <CloudUpload className="h-4 w-4 animate-pulse" /> : <Plus className="h-4 w-4" />}
