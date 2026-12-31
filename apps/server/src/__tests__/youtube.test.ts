@@ -26,7 +26,13 @@ describe("YouTube songs", () => {
   beforeEach(() => {
     for (const id of globalManager.getRoomIds()) globalManager.deleteRoom(id);
   });
-  afterEach(() => mock.restore());
+  const ownKey = process.env.YOUTUBE_API_KEY;
+  beforeEach(() => void (process.env.YOUTUBE_API_KEY = "server-key"));
+  afterEach(() => {
+    if (ownKey === undefined) delete process.env.YOUTUBE_API_KEY;
+    else process.env.YOUTUBE_API_KEY = ownKey;
+    mock.restore();
+  });
 
   const setup = (status: number, body: object = { title: "Song", author_name: "Artist - Topic" }) => {
     const fetchMock = mock(() => Promise.resolve(Response.json(body, { status })));
@@ -64,7 +70,7 @@ describe("YouTube songs", () => {
   it("finds a suggested song by name, and only asks for it when a guest picks it", async () => {
     const found = { id: { videoId: VIDEO_ID }, snippet: { title: "Song", channelTitle: "Artist", thumbnails: {} } };
     const { room, admin, guest } = setup(200, { items: [found], title: "Song", author_name: "Artist - Topic" });
-    const pick = JSON.stringify({ type: "ADD_SONG_BY_NAME", name: "Artist Suggested", accessToken: "token" });
+    const pick = JSON.stringify({ type: "ADD_SONG_BY_NAME", name: "Artist Suggested" });
 
     await handleMessage(guest, pick, createMockServer());
     await Bun.sleep(5);
@@ -85,10 +91,26 @@ describe("YouTube songs", () => {
     expect(fetchMock).not.toHaveBeenCalled();
     await handleMessage(admin, message, createMockServer());
     expect(fetchMock).toHaveBeenCalledTimes(1);
-    const byName = JSON.stringify({ type: "ADD_SONG_BY_NAME", name: "Artist Song", accessToken: "secret-token" });
-    await handleMessage(guest, byName, createMockServer());
-    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(JSON.stringify(logs.map((log) => log.mock.calls))).not.toContain("secret-token");
+  });
+
+  it("searches without a sign-in, keeping the server's key out of addresses, answers and logs", async () => {
+    const { guest, fetchMock } = setup(403, { error: "forbidden" });
+    const logs = [spyOn(console, "log"), spyOn(console, "error")];
+    const search = (query: string) =>
+      handleMessage(guest, JSON.stringify({ type: "SEARCH_MUSIC", query }), createMockServer());
+
+    await search("some song");
+    const [address, options] = fetchMock.mock.calls[1] as unknown as [string, { headers: object }];
+    expect(options.headers).toEqual({ "X-Goog-Api-Key": "server-key" });
+    const sent = (guest.send as unknown as { mock: { calls: unknown[][] } }).mock.calls;
+    expect(JSON.stringify(sent[sent.length - 1])).toContain("You can still paste a link");
+    expect(JSON.stringify([address, sent, logs.map((log) => log.mock.calls)])).not.toContain("server-key");
+
+    delete process.env.YOUTUBE_API_KEY;
+    await search("another song");
+    expect(fetchMock).toHaveBeenCalledTimes(3); // only the results page
+    expect(JSON.stringify(sent[sent.length - 1])).toContain("You can still paste a link");
   });
 
   it("adds nothing for an admin who loses their rights during the lookup", async () => {

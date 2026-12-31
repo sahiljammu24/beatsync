@@ -14,20 +14,18 @@ export default function Privacy() {
 
       <h2>If you sign in with Google</h2>
       <p>
-        Signing in is optional. It lets you search YouTube by name, add your playlists and add suggested songs.
+        Signing in is optional and only needed to add YouTube playlists. You can search and add songs without it.
         PlayTogether uses YouTube API Services and asks for permission to view your YouTube account. It can’t change
         anything in it.
       </p>
       <ul>
         <li>
-          <strong>What we read:</strong> your playlists’ names, covers and song counts, the songs in a playlist you
-          choose to add, and YouTube’s search results and video details. We don’t read your email address, contacts or
-          Google profile.
+          <strong>What we read:</strong> your playlists’ names, covers and song counts, and the songs in a playlist you
+          choose to add. We don’t read your email address, contacts or Google profile.
         </li>
         <li>
-          <strong>How we use it:</strong> only to show you your playlists and to find and add songs you ask for. The
-          list of your playlists goes straight from Google to your browser. Our server reads the songs of a playlist
-          when you add it.
+          <strong>How we use it:</strong> only to show you your playlists and add the ones you choose. The list of your
+          playlists goes straight from Google to your browser. Our server reads the songs of a playlist when you add it.
         </li>
         <li>
           <strong>Who sees it:</strong> songs you add appear in the queue for everyone in the room, even if they come
@@ -36,9 +34,8 @@ export default function Privacy() {
         <li>
           <strong>How long we keep it:</strong> Google gives your browser a temporary sign-in key that lasts about an
           hour. It is kept only in the open page and is gone when you refresh or close it. Your browser sends the key to
-          our server with your searches, playlists and suggestions. The server uses it to ask YouTube and doesn’t save
-          it. Search results and suggestions can be kept for up to 24 hours, without your name, to save repeat lookups.
-          Added songs are kept with the room, as described below.
+          our server when you add a playlist. The server uses it to ask YouTube and doesn’t save it. Added songs are
+          kept with the room, as described below.
         </li>
         <li>
           <strong>How to stop it:</strong> sign out of Google in PlayTogether, which also takes back the permission, or
@@ -66,10 +63,6 @@ export default function Privacy() {
           ipapi.co, country.is and ipwho.is.
         </li>
         <li>
-          Rooms that are playing can be listed on the home page, where anyone can join. That public list includes the
-          room number, songs, and people’s names and approximate locations.
-        </li>
-        <li>
           Files you upload can be played by everyone in the room. Sound you share live is passed on and not saved.
         </li>
         <li>
@@ -95,6 +88,10 @@ export default function Privacy() {
       </p>
       <ul>
         <li>YouTube plays videos in its own player and can use cookies.</li>
+        <li>
+          When you search, our server sends the words to YouTube without your name. Results can be kept for up to 24
+          hours to save repeat lookups.
+        </li>
         <li>Deezer, LRCLIB and Audius receive song or artist names to find suggestions, lyrics and songs.</li>
         <li>Vercel and Render run the website and server. Vercel also counts page visits.</li>
         <li>A cloud storage service keeps uploaded files and room backups.</li>

@@ -138,7 +138,6 @@ export const GoogleTokenSchema = z
 export const SearchMusicSchema = z.object({
   type: z.literal(ClientActionEnum.enum.SEARCH_MUSIC),
   query: z.string(),
-  accessToken: GoogleTokenSchema,
 });
 
 export const StreamMusicSchema = z.object({
@@ -155,13 +154,12 @@ export const AddYouTubeSongSchema = z.object({
 export const AddSongByNameSchema = z.object({
   type: z.literal(ClientActionEnum.enum.ADD_SONG_BY_NAME),
   name: z.string().trim().min(1).max(200),
-  accessToken: GoogleTokenSchema,
 });
 
 export const AddYouTubePlaylistSchema = z.object({
   type: z.literal(ClientActionEnum.enum.ADD_YOUTUBE_PLAYLIST),
   playlistId: z.string().regex(/^[\w-]{2,64}$/),
-  accessToken: GoogleTokenSchema,
+  accessToken: GoogleTokenSchema.optional(), // only needed for private ones
 });
 
 export const AddSavedSongsSchema = z.object({
@@ -194,7 +192,6 @@ export const SuggestionsSchema = z.object({
     .catch("US"),
   title: z.string().max(200).optional(), // of the song that suggestions should sound like
   videoId: AddYouTubeSongSchema.shape.videoId.optional(),
-  accessToken: GoogleTokenSchema.optional(), // without one, only what others already looked up
 });
 
 export const SetGlobalVolumeSchema = z.object({

@@ -103,20 +103,20 @@ export function InlineSearch() {
 
     if (!data.query || !data.query.trim()) return;
 
-    // Read now, since this also runs right after signing in
-    const accessToken = useGoogleStore.getState().account?.accessToken;
-    const needsGoogle = () => {
-      if (GOOGLE_CLIENT_ID) login.mutate(undefined, { onSuccess: (signedIn) => signedIn && onSubmit(data) });
-      else toast.error("Searching isn't set up on this website. You can still paste a link to a song.");
-    };
-
     const playlistId = getYouTubePlaylistId(data.query);
     if (playlistId) {
       if (!canMutate) {
         toast.error("Only admins can add playlists. You can ask for one song at a time.");
         return;
       }
-      if (!accessToken) return needsGoogle();
+      const accessToken = useGoogleStore.getState().account?.accessToken; // this also runs right after signing in
+      if (!accessToken && GOOGLE_CLIENT_ID) {
+        login.mutate(undefined, {
+          onSuccess: (signedIn) => signedIn && onSubmit(data),
+          onError: (error) => toast.error(error.message),
+        });
+        return;
+      }
       sendWSRequest({
         ws: socket,
         request: { type: ClientActionEnum.enum.ADD_YOUTUBE_PLAYLIST, playlistId, accessToken },
@@ -135,7 +135,6 @@ export function InlineSearch() {
       return;
     }
 
-    if (!accessToken) return needsGoogle();
     console.log("Sending search request", data.query);
 
     useGlobalStore.setState({ isSearching: true });
@@ -146,7 +145,6 @@ export function InlineSearch() {
       request: {
         type: ClientActionEnum.enum.SEARCH_MUSIC,
         query: data.query,
-        accessToken,
       },
     });
   };
@@ -320,21 +318,14 @@ export function InlineSearch() {
 
       <div className="mt-2 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs text-neutral-400">
         {/* On phones the search box already says this */}
-        <p className={cn(canMutate && (account || !GOOGLE_CLIENT_ID) && "max-sm:hidden")}>
+        <p className={cn(canMutate && "max-sm:hidden")}>
           {!canMutate
             ? "Your request goes to the chat, where an admin can add it to the queue."
-            : account || !GOOGLE_CLIENT_ID
-              ? "Song and playlist links work, from YouTube or YouTube Music."
-              : "Paste a song link, or sign in to search by name. PlayTogether can only view your YouTube account."}
+            : "Type a song's name, or paste a song or playlist link from YouTube or YouTube Music."}
         </p>
         <div className="flex flex-wrap gap-2 max-sm:gap-1.5">
-          {GOOGLE_CLIENT_ID && !account && (
-            <Button size="sm" className="cursor-pointer" disabled={login.isPending} onClick={() => login.mutate()}>
-              {login.isPending ? "Waiting for Google..." : "Sign in with Google"}
-            </Button>
-          )}
           {canMutate && hasSongs && <AudioUploaderMinimal isButton />}
-          {isAdmin && <MyPlaylists />}
+          {GOOGLE_CLIENT_ID && isAdmin && <MyPlaylists />}
           {canMutate && <PlaylistImport />}
           {(canMutate || hasSongs) && <SavedQueues />}
           {account && (
@@ -351,11 +342,6 @@ export function InlineSearch() {
           )}
         </div>
       </div>
-      {login.error && !account && (
-        <p role="alert" className="mt-2 text-xs text-red-300">
-          {login.error.message}
-        </p>
-      )}
 
       {/* Search Results Dropdown */}
       <AnimatePresence>

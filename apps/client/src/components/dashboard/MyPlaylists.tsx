@@ -14,7 +14,7 @@ import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, Di
 import { Skeleton } from "../ui/skeleton";
 
 interface MyPlaylistsProps {
-  /** A wide button that signs in first if needed. Otherwise there is nothing here until someone signs in. */
+  /** A wide button. */
   isInGuide?: boolean;
   onAdded?: () => void;
 }
@@ -30,8 +30,6 @@ export const MyPlaylists = ({ isInGuide, onAdded }: MyPlaylistsProps) => {
     enabled: open && !!account,
     retry: 1,
   });
-
-  if (!account && !isInGuide) return null;
 
   const handleOpenChange = (next: boolean) => {
     if (!next || account) return setOpen(next);

@@ -2,8 +2,6 @@
 import { fetchSuggestions } from "@/lib/api";
 import { extractFileNameFromUrl } from "@/lib/utils";
 import { useCanMutate, useGlobalStore } from "@/store/global";
-import { GOOGLE_CLIENT_ID } from "@/lib/googleSignIn";
-import { useGoogleSignIn } from "@/store/google";
 import { useSuggestionStore } from "@/store/suggestions";
 import { sendWSRequest } from "@/utils/ws";
 import { ClientActionEnum, getYouTubeId, type SuggestionsResponseType } from "@beatsync/shared";
@@ -33,18 +31,15 @@ export const Suggestions = () => {
   const audioSources = useGlobalStore((state) => state.audioSources);
   const url = useSuggestionStore((state) => state.url);
   const listRef = useRef<HTMLUListElement>(null);
-  const { account, login } = useGoogleSignIn();
-  const accessToken = account?.accessToken;
   const country = useGlobalStore((state) => state.currentUser?.location?.countryCode);
 
   const videoId = (url && getYouTubeId(url)) || undefined;
   const title = url && extractFileNameFromUrl(url).slice(0, 200);
 
   const { data, isError, isFetching, refetch } = useQuery({
-    queryKey: ["suggestions", country, url, !!accessToken],
-    queryFn: () => fetchSuggestions({ country, title, videoId, accessToken }),
-    enabled: !!GOOGLE_CLIENT_ID,
-    staleTime: accessToken ? Infinity : 5 * 60_000,
+    queryKey: ["suggestions", country, url],
+    queryFn: () => fetchSuggestions({ country, title, videoId }),
+    staleTime: 5 * 60_000,
     retry: 1,
     placeholderData: keepPreviousData,
   });
@@ -62,23 +57,19 @@ export const Suggestions = () => {
       ? queue.some(({ id }) => id === song.videoId)
       : queue.some(({ name }) => name.includes(toBareName(song.title)) && name.includes(song.channel.toLowerCase()));
   const songs = data?.songs.filter((song) => !isQueued(song)).slice(0, 20);
-  if (!GOOGLE_CLIENT_ID) return null;
 
-  const handlePick = async ({ videoId, title, channel }: SuggestionType) => {
+  const handlePick = ({ videoId, title, channel }: SuggestionType) => {
+    if (!socket) return;
     if (videoId) {
-      if (socket) sendWSRequest({ ws: socket, request: { type: ClientActionEnum.enum.ADD_YOUTUBE_SONG, videoId } });
+      sendWSRequest({ ws: socket, request: { type: ClientActionEnum.enum.ADD_YOUTUBE_SONG, videoId } });
       return;
     }
-    // Only known by name, and searching YouTube takes a sign-in
-    const signedIn = account ?? (await login.mutateAsync().catch((error: Error) => void toast.error(error.message)));
-    const ws = useGlobalStore.getState().socket; // may have reconnected meanwhile
-    if (!signedIn || !ws) return;
+    // Only known by name, so the server finds it on YouTube
     sendWSRequest({
-      ws,
+      ws: socket,
       request: {
         type: ClientActionEnum.enum.ADD_SONG_BY_NAME,
         name: `${channel} ${title}`.slice(0, 200),
-        accessToken: signedIn.accessToken,
       },
     });
     toast.info(`Finding ${title} on YouTube`);
@@ -95,18 +86,9 @@ export const Suggestions = () => {
           {canMutate || !songs?.length ? source : `${source}. Choose one to ask for it.`}
         </span>
       </div>
-      {!accessToken && songs?.length === 0 ? (
+      {songs?.length === 0 || isError ? (
         <div className={NOTE}>
-          <p className="min-w-0 flex-1" role={login.error ? "alert" : undefined}>
-            {login.error?.message ?? "Add a song to see similar ones, or sign in to see what's popular."}
-          </p>
-          <Button size="sm" className="cursor-pointer" disabled={login.isPending} onClick={() => login.mutate()}>
-            {login.isPending ? "Waiting for Google..." : "Sign in with Google"}
-          </Button>
-        </div>
-      ) : songs?.length === 0 || isError ? (
-        <div className={NOTE}>
-          <p className="min-w-0 flex-1">{isError ? "Couldn't load suggestions." : "Nothing to suggest right now."}</p>
+          <p className="min-w-0 flex-1">{isError ? "Couldn't load suggestions." : "Add a song to see similar ones."}</p>
           <Button
             size="sm"
             variant="secondary"

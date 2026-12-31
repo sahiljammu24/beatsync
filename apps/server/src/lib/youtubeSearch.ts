@@ -18,18 +18,36 @@ const ResponseSchema = z.object({
   ),
 });
 
+const TextSchema = z
+  .object({ runs: z.array(z.object({ text: z.string() })) })
+  .transform(({ runs }) => runs.map((run) => run.text).join(""));
+const PageSchema = z.object({
+  contents: z.object({
+    twoColumnSearchResultsRenderer: z.object({
+      primaryContents: z.object({
+        sectionListRenderer: z.object({
+          contents: z.array(z.object({ itemSectionRenderer: z.object({ contents: z.array(z.unknown()) }).optional() })),
+        }),
+      }),
+    }),
+  }),
+});
+const PageVideoSchema = z.object({
+  videoRenderer: z.object({
+    videoId: z.string().regex(/^[\w-]{11}$/),
+    title: TextSchema,
+    ownerText: TextSchema,
+    lengthText: z.object({ simpleText: z.string() }), // live streams have none, and can't be played in sync
+  }),
+});
+
 type Songs = YouTubeResultsType["songs"];
 const cache = new Map<string, { answer: Promise<unknown>; at: number }>();
 
-const recall = <T>(key: string) => {
+/** Everyone shares one small daily limit, so the same question is only paid for once, even if a whole room asks together. */
+export const remember = <T>(key: string, load: () => Promise<T>): Promise<T> => {
   const cached = cache.get(key);
   if (cached && Date.now() - cached.at < CACHE_MS) return cached.answer as Promise<T>;
-};
-
-/** Everyone's sign-ins share one small daily limit, so the same question is only paid for once, even if a whole room asks together. */
-export const remember = <T>(key: string, load: () => Promise<T>): Promise<T> => {
-  const cached = recall<T>(key);
-  if (cached) return cached;
   const answer = load();
   cache.delete(key);
   cache.set(key, { answer, at: Date.now() });
@@ -43,12 +61,14 @@ export const remember = <T>(key: string, load: () => Promise<T>): Promise<T> => 
 const ENTITIES: Record<string, string> = { "&amp;": "&", "&quot;": '"', "&#39;": "'", "&lt;": "<", "&gt;": ">" };
 const decode = (text: string) => text.replace(/&(?:amp|quot|#39|lt|gt);/g, (entity) => ENTITIES[entity]);
 
-const explain = (status: number, body: string) => {
+const explain = (status: number, body: string, isSignedIn = false) => {
   if (/quotaExceeded|dailyLimitExceeded|rateLimitExceeded/i.test(body) || status === 429) {
     return "Today's YouTube limit is used up. You can still paste a link to a song.";
   }
   if (status === 400 || status === 401 || status === 403) {
-    return "YouTube didn't accept your Google sign-in. Sign out of Google, then sign in again.";
+    return isSignedIn
+      ? "YouTube didn't accept your Google sign-in. Sign out of Google, then sign in again."
+      : "YouTube search isn't working right now. You can still paste a link to a song.";
   }
   return "Couldn't reach YouTube. Try again.";
 };
@@ -57,9 +77,17 @@ const explain = (status: number, body: string) => {
 class YouTubeError extends Error {}
 class PlaylistError extends YouTubeError {}
 
-const callYouTube = async (path: string, params: Record<string, string>, accessToken: string): Promise<unknown> => {
+/**
+ * Uses the server's key, or someone's own sign-in to reach their private playlists.
+ * shortcut: anyone can use up the daily limit, add a limit per person if that happens
+ */
+const callYouTube = async (path: string, params: Record<string, string>, accessToken?: string): Promise<unknown> => {
+  const key = process.env.YOUTUBE_API_KEY;
+  if (!accessToken && !key) {
+    throw new YouTubeError("This needs a Google sign-in. You can still paste a link to a song.");
+  }
   const response = await fetch(`https://www.googleapis.com/youtube/v3/${path}?${new URLSearchParams(params)}`, {
-    headers: { Authorization: `Bearer ${accessToken}` },
+    headers: accessToken ? { Authorization: `Bearer ${accessToken}` } : { "X-Goog-Api-Key": key! },
     signal: AbortSignal.timeout(8000),
   });
   if (response.ok) return response.json();
@@ -68,10 +96,10 @@ const callYouTube = async (path: string, params: Record<string, string>, accessT
   if (path === "playlistItems" && (response.status === 404 || body.includes("playlistItemsNotAccessible"))) {
     throw new PlaylistError("YouTube can't open this playlist. Make sure it isn't private.");
   }
-  if (response.status === 401) {
+  if (accessToken && response.status === 401) {
     throw new YouTubeError("Your Google sign-in has run out. Sign out of Google, then sign in again.");
   }
-  throw new YouTubeError(explain(response.status, body));
+  throw new YouTubeError(explain(response.status, body, !!accessToken));
 };
 
 const toMessage = (error: unknown) => {
@@ -84,32 +112,64 @@ const toMessage = (error: unknown) => {
 export const nameSong = (title: string, channel: string) =>
   channel.endsWith(" - Topic") ? `${channel.slice(0, -" - Topic".length)} - ${title}` : title;
 
-export const searchYouTube = async (query: string, accessToken: string): Promise<YouTubeResultsType> => {
+const searchWithKey = async (q: string): Promise<Songs> => {
+  const found = await callYouTube("search", {
+    part: "snippet",
+    type: "video",
+    videoCategoryId: MUSIC,
+    videoEmbeddable: "true",
+    videoSyndicated: "true",
+    maxResults: "10",
+    q,
+  });
+  return ResponseSchema.parse(found).items.map(({ id, snippet }) => ({
+    videoId: id.videoId,
+    title: decode(snippet.title),
+    channel: decode(snippet.channelTitle),
+    thumbnail: snippet.thumbnails.default?.url ?? "",
+  }));
+};
+
+/**
+ * Reads YouTube's own results page, which takes no key or sign-in and has no daily limit.
+ * shortcut: YouTube doesn't support this and can change or block it, use only searchWithKey if that happens
+ */
+const searchPage = async (q: string): Promise<Songs> => {
+  const response = await fetch(
+    `https://www.youtube.com/results?${new URLSearchParams({ hl: "en", search_query: q })}`,
+    {
+      signal: AbortSignal.timeout(8000),
+    }
+  );
+  if (!response.ok) throw new Error(`YouTube's results page answered ${response.status}`);
+  const data = /var ytInitialData = (\{.*?\});<\/script>/.exec(await response.text())?.[1];
+  if (!data) throw new Error("YouTube's results page has changed");
+  return PageSchema.parse(JSON.parse(data))
+    .contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents.flatMap(
+      (section) => section.itemSectionRenderer?.contents ?? []
+    )
+    .flatMap((item) => PageVideoSchema.safeParse(item).data?.videoRenderer ?? [])
+    .slice(0, 10)
+    .map(({ videoId, title, ownerText }) => ({
+      videoId,
+      title,
+      channel: ownerText,
+      thumbnail: `https://i.ytimg.com/vi/${videoId}/default.jpg`,
+    }));
+};
+
+export const searchYouTube = async (query: string): Promise<YouTubeResultsType> => {
   const q = query.trim().replace(/\s+/g, " ").slice(0, 200).toLowerCase();
   if (!q) return { songs: [] };
 
   try {
-    const songs = await remember(`search ${q}`, async () => {
-      const found = await callYouTube(
-        "search",
-        {
-          part: "snippet",
-          type: "video",
-          videoCategoryId: MUSIC,
-          videoEmbeddable: "true",
-          videoSyndicated: "true",
-          maxResults: "10",
-          q,
-        },
-        accessToken
-      );
-      return ResponseSchema.parse(found).items.map(({ id, snippet }) => ({
-        videoId: id.videoId,
-        title: decode(snippet.title),
-        channel: decode(snippet.channelTitle),
-        thumbnail: snippet.thumbnails.default?.url ?? "",
-      }));
-    });
+    const songs = await remember(`search ${q}`, () =>
+      searchPage(q).catch((error: unknown) => {
+        console.error("Searching without a key failed:", error);
+        if (process.env.YOUTUBE_API_KEY) return searchWithKey(q);
+        throw new YouTubeError("YouTube search isn't working right now. You can still paste a link to a song.");
+      })
+    );
     return { songs };
   } catch (error) {
     return { songs: [], error: toMessage(error) };
@@ -143,7 +203,7 @@ interface PlaylistType {
 }
 
 /** The playable songs of a playlist, in its order. Doesn't use up the daily searches. */
-export const readYouTubePlaylist = async (playlistId: string, accessToken: string): Promise<PlaylistType> => {
+export const readYouTubePlaylist = async (playlistId: string, accessToken?: string): Promise<PlaylistType> => {
   const playlist: PlaylistType = { songs: [], unplayable: 0, hasMore: false };
   try {
     let pageToken: string | undefined;
@@ -204,9 +264,9 @@ const toSeconds = (duration: string) => {
   return Number(hours) * 3600 + Number(minutes) * 60 + Number(seconds);
 };
 
-const getSongs = async (params: Record<string, string>, accessToken: string) =>
+const getSongs = async (params: Record<string, string>) =>
   SongVideosSchema.parse(
-    await callYouTube("videos", { part: "snippet,contentDetails,status,statistics", ...params }, accessToken)
+    await callYouTube("videos", { part: "snippet,contentDetails,status,statistics", ...params })
   ).items.filter(({ snippet, contentDetails, status }) => {
     const length = toSeconds(contentDetails.duration);
     return (
@@ -225,51 +285,39 @@ const toResult = ({ id, snippet }: Awaited<ReturnType<typeof getSongs>>[number])
   thumbnail: `https://i.ytimg.com/vi/${id}/mqdefault.jpg`,
 });
 
-const getPopularSongs = async (region: string, accessToken: string) =>
-  (
-    await getSongs(
-      { chart: "mostPopular", videoCategoryId: MUSIC, regionCode: region, maxResults: String(PAGE) },
-      accessToken
-    )
-  ).map(toResult);
+const getPopularSongs = async (region: string) =>
+  (await getSongs({ chart: "mostPopular", videoCategoryId: MUSIC, regionCode: region, maxResults: String(PAGE) })).map(
+    toResult
+  );
 
 /** The most played of the channel's latest uploads. Costs 3 units of the daily 10,000, where a search costs 100. */
-const getChannelSongs = async (videoId: string, accessToken: string) => {
-  const [video] = ChannelSchema.parse(await callYouTube("videos", { part: "snippet", id: videoId }, accessToken)).items;
+const getChannelSongs = async (videoId: string) => {
+  const [video] = ChannelSchema.parse(await callYouTube("videos", { part: "snippet", id: videoId })).items;
   if (!video) return [];
-  const uploads = await callYouTube(
-    "playlistItems",
-    {
-      part: "contentDetails",
-      maxResults: String(PAGE),
-      playlistId: video.snippet.channelId.replace(/^UC/, "UU"), // every channel's uploads
-    },
-    accessToken
-  ).catch((error: unknown) => {
+  const uploads = await callYouTube("playlistItems", {
+    part: "contentDetails",
+    maxResults: String(PAGE),
+    playlistId: video.snippet.channelId.replace(/^UC/, "UU"), // every channel's uploads
+  }).catch((error: unknown) => {
     if (error instanceof PlaylistError) return { items: [] }; // YouTube Music's own channels keep theirs closed
     throw error;
   });
   const ids = PlaylistPageSchema.parse(uploads).items.map((item) => item.contentDetails.videoId);
   if (ids.length === 0) return [];
-  const songs = await getSongs({ id: ids.join(",") }, accessToken);
+  const songs = await getSongs({ id: ids.join(",") });
   return songs.sort((a, b) => b.statistics.viewCount - a.statistics.viewCount).map(toResult);
 };
 
-/**
- * Songs from the same channel first, then what's popular in the country. Empty if YouTube can't be asked.
- * Someone who isn't signed in gets what others looked up in the last day.
- */
-export const suggestSongs = async (region: string, accessToken?: string, videoId?: string): Promise<Songs> => {
-  const ask = (key: string, load: (token: string) => Promise<Songs>) =>
-    accessToken ? remember(key, () => load(accessToken)) : recall<Songs>(key);
+/** Songs from the same channel first, then what's popular in the country. Empty if YouTube can't be asked. */
+export const suggestSongs = async (region: string, videoId?: string): Promise<Songs> => {
   const [channel, popular] = await Promise.allSettled([
-    videoId && ask(`channel ${videoId}`, (token) => getChannelSongs(videoId, token)),
-    ask(`popular ${region}`, (token) => getPopularSongs(region, token)),
+    videoId && remember(`channel ${videoId}`, () => getChannelSongs(videoId)),
+    remember(`popular ${region}`, () => getPopularSongs(region)),
   ]);
   const fromChannel =
     channel.status === "fulfilled" && channel.value
       ? channel.value.filter((song) => song.videoId !== videoId).slice(0, MAX_FROM_CHANNEL)
       : [];
-  const songs = [...fromChannel, ...(popular.status === "fulfilled" ? (popular.value ?? []) : [])];
+  const songs = [...fromChannel, ...(popular.status === "fulfilled" ? popular.value : [])];
   return [...new Map(songs.map((song) => [song.videoId, song])).values()].filter((song) => song.videoId !== videoId);
 };

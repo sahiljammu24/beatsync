@@ -1,9 +1,16 @@
 import { readYouTubePlaylist, searchYouTube, suggestSongs } from "@/lib/youtubeSearch";
-import { afterEach, expect, it, mock, spyOn } from "bun:test";
+import { afterEach, beforeEach, expect, it, mock, spyOn } from "bun:test";
 
 const TOKEN = "signed-in";
+const KEY = "server-key";
 
+const ownKey = process.env.YOUTUBE_API_KEY;
+beforeEach(() => {
+  process.env.YOUTUBE_API_KEY = KEY;
+});
 afterEach(() => {
+  if (ownKey === undefined) delete process.env.YOUTUBE_API_KEY;
+  else process.env.YOUTUBE_API_KEY = ownKey;
   mock.restore();
 });
 
@@ -24,9 +31,9 @@ const FOUND = {
   ],
 };
 
-it("reads results, and pays for the same search only once", async () => {
+it("falls back to the key when the results page can't be read, and pays for the same search only once", async () => {
   const fetchSpy = answer(FOUND);
-  const results = await searchYouTube("Rock and Roll", TOKEN);
+  const results = await searchYouTube("Rock and Roll");
   expect(results.songs).toEqual([
     {
       videoId: "dQw4w9WgXcQ",
@@ -35,16 +42,54 @@ it("reads results, and pays for the same search only once", async () => {
       thumbnail: "https://i.ytimg.com/a.jpg",
     },
   ]);
-  expect(await searchYouTube("  rock  and roll ", TOKEN)).toEqual(results);
-  expect(fetchSpy).toHaveBeenCalledTimes(1);
-  expect(JSON.stringify(fetchSpy.mock.calls[0][0])).not.toContain(TOKEN);
+  expect(await searchYouTube("  rock  and roll ")).toEqual(results);
+  expect(fetchSpy).toHaveBeenCalledTimes(2); // the page, then the key
+  expect(JSON.stringify(fetchSpy.mock.calls.map(([address]) => address))).not.toContain(KEY);
+});
+
+it("searches without a key, leaving out live streams and anything that isn't a video", async () => {
+  delete process.env.YOUTUBE_API_KEY;
+  const video = (videoId: string, extra: object) => ({
+    videoRenderer: {
+      videoId,
+      title: { runs: [{ text: "Rock " }, { text: "& Roll" }] },
+      ownerText: { runs: [{ text: "Artist" }] },
+      ...extra,
+    },
+  });
+  const items = [
+    { adSlotRenderer: {} },
+    video("livestream1", {}),
+    video("dQw4w9WgXcQ", { lengthText: { simpleText: "3:33" } }),
+  ];
+  const contents = [{ itemSectionRenderer: { contents: items } }, { continuationItemRenderer: {} }];
+  const data = {
+    contents: { twoColumnSearchResultsRenderer: { primaryContents: { sectionListRenderer: { contents } } } },
+  };
+  const page = (html: string) =>
+    spyOn(globalThis, "fetch").mockImplementation((() =>
+      Promise.resolve(new Response(html))) as unknown as typeof fetch);
+
+  page(`<script>var ytInitialData = ${JSON.stringify(data)};</script>`);
+  expect(await searchYouTube("keyless")).toEqual({
+    songs: [
+      {
+        videoId: "dQw4w9WgXcQ",
+        title: "Rock & Roll",
+        channel: "Artist",
+        thumbnail: "https://i.ytimg.com/vi/dQw4w9WgXcQ/default.jpg",
+      },
+    ],
+  });
+  page("<p>changed</p>");
+  expect((await searchYouTube("keyless changed")).error).toContain("still paste a link");
 });
 
 it("explains a used-up limit, and tries again instead of remembering the failure", async () => {
   answer({ error: { errors: [{ reason: "quotaExceeded" }] } }, 403);
-  expect((await searchYouTube("limited song", TOKEN)).error).toContain("used up");
+  expect((await searchYouTube("limited song")).error).toContain("used up");
   answer(FOUND);
-  expect((await searchYouTube("limited song", TOKEN)).songs).toHaveLength(1);
+  expect((await searchYouTube("limited song")).songs).toHaveLength(1);
 });
 
 it("reads every page of a playlist in order, without songs that can't play here", async () => {
@@ -75,7 +120,7 @@ it("reads every page of a playlist in order, without songs that can't play here"
   expect(playlist).toMatchObject({ unplayable: 2, hasMore: false });
 });
 
-it("asks YouTube with the person's own sign-in", async () => {
+it("reads private playlists with the person's own sign-in", async () => {
   const fetchSpy = answer({ items: [] });
   expect((await readYouTubePlaylist("LL", "signed-in")).error).toBeUndefined();
   const [address, options] = fetchSpy.mock.calls[0];
@@ -129,13 +174,8 @@ it("suggests songs from the same channel, most played first, then popular ones",
   }) as unknown as typeof fetch);
 
   // A whole room asks at once when the song changes
-  const [first] = await Promise.all([suggestSongs("IN", TOKEN, "playing"), suggestSongs("IN", TOKEN, "playing")]);
+  const [first] = await Promise.all([suggestSongs("IN", "playing"), suggestSongs("IN", "playing")]);
   expect(first.map((song) => song.videoId)).toEqual(["hit", "known", "chart"]);
-  expect(fetchSpy).toHaveBeenCalledTimes(4);
-
-  // Without a sign-in: the same answer, but never a new question to YouTube
-  expect(await suggestSongs("IN", undefined, "playing")).toEqual(first);
-  expect(await suggestSongs("FR", undefined, "other")).toEqual([]);
   expect(fetchSpy).toHaveBeenCalledTimes(4);
 });
 
@@ -151,7 +191,7 @@ it("still suggests popular songs when the channel keeps its uploads closed", asy
     };
     return Promise.resolve(Response.json({ items: [item] }));
   }) as unknown as typeof fetch);
-  expect(await suggestSongs("GB", TOKEN, "topicSong")).toEqual([
+  expect(await suggestSongs("GB", "topicSong")).toEqual([
     {
       videoId: "popular",
       title: "Song",

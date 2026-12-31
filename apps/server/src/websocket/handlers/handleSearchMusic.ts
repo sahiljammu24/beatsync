@@ -10,6 +10,6 @@ export const handleSearchMusic: HandlerFunction<ExtractWSRequestFrom["SEARCH_MUS
   requireRoom(ws); // open to everyone: people who can't add songs search to ask for one
   sendUnicast({
     ws,
-    message: { type: "SEARCH_RESPONSE", response: await searchYouTube(message.query, message.accessToken) },
+    message: { type: "SEARCH_RESPONSE", response: await searchYouTube(message.query) },
   });
 };

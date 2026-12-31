@@ -11,7 +11,7 @@ const APPS = [
   { name: "YouTube", steps: ["Open a song.", "Press Share, then Copy link."] },
 ];
 
-/** How to get a song from YouTube Music or YouTube into the queue. The link comes first, since it needs no sign-in. */
+/** How to get a song from YouTube Music or YouTube into the queue. The link comes first, since it uses none of the daily searches. */
 export const YouTubeSteps = ({ onPlaylistAdded }: { onPlaylistAdded?: () => void }) => {
   const canMutate = useCanMutate();
   const isAdmin = useGlobalStore((state) => state.currentUser?.isAdmin);
@@ -48,20 +48,17 @@ export const YouTubeSteps = ({ onPlaylistAdded }: { onPlaylistAdded?: () => void
           </TabsContent>
         ))}
       </Tabs>
-      {GOOGLE_CLIENT_ID && (
-        <ul className="space-y-2 border-t border-neutral-800 pt-3 text-xs text-neutral-400">
+      <ul className="space-y-2 border-t border-neutral-800 pt-3 text-xs text-neutral-400">
+        <li>
+          <span className="font-medium text-neutral-200">No link?</span> Type the song’s name in the search box.
+        </li>
+        {canMutate && (
           <li>
-            <span className="font-medium text-neutral-200">No link?</span> Sign in with Google, then type the
-            song&apos;s name in the search box.
+            <span className="font-medium text-neutral-200">Whole playlist?</span> Paste its link the same way, then sign
+            in with Google.
           </li>
-          {canMutate && (
-            <li>
-              <span className="font-medium text-neutral-200">Whole playlist?</span> Sign in with Google, then copy and
-              paste its link the same way{isAdmin && ", or pick one of yours"}.
-            </li>
-          )}
-        </ul>
-      )}
+        )}
+      </ul>
       {GOOGLE_CLIENT_ID && isAdmin && <MyPlaylists isInGuide onAdded={onPlaylistAdded} />}
     </div>
   );
@@ -75,7 +72,9 @@ const GuideDialog = ({ trigger }: { trigger: ReactNode }) => {
       <DialogContent className="max-h-[85dvh] overflow-y-auto border border-neutral-800 bg-neutral-900">
         <DialogHeader>
           <DialogTitle className="text-base font-medium">How to add songs</DialogTitle>
-          <DialogDescription className="text-left text-neutral-400">Copying a link needs no sign-in.</DialogDescription>
+          <DialogDescription className="text-left text-neutral-400">
+            Search by name or paste a link. No sign-in needed.
+          </DialogDescription>
         </DialogHeader>
         <YouTubeSteps onPlaylistAdded={() => setOpen(false)} />
       </DialogContent>

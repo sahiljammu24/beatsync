@@ -49,11 +49,21 @@ bun dev        # website on http://localhost:3000, server on port 8080
 bun run test   # all tests
 ```
 
-YouTube links work right away. Google sign-in and uploads need the setup below.
+YouTube links and search work right away. Google sign-in and uploads need the setup below.
+
+### YouTube search
+
+Searching by name works without a key: the server reads YouTube's public results page. YouTube doesn't support this, so it can stop working, and it may go against [YouTube's terms](https://www.youtube.com/t/terms).
+
+An optional key takes over when that fails, and adds popular songs to the suggestions:
+
+1. In the [Google Cloud console](https://console.cloud.google.com/apis/library), enable "YouTube Data API v3".
+2. Under Credentials, create an API key and restrict it to "YouTube Data API v3".
+3. Set `YOUTUBE_API_KEY` to it for the server. Keep it secret. It covers about 100 searches a day.
 
 ### Google sign-in
 
-Searching by name, adding playlists and adding a suggested song use the Google sign-in of the person asking. There is no server key.
+Only needed to add YouTube playlists.
 
 1. In the [Google Cloud console](https://console.cloud.google.com/apis/library), enable "YouTube Data API v3".
 2. Create an OAuth client ID of type "Web application".
@@ -62,8 +72,7 @@ Searching by name, adding playlists and adding a suggested song use the Google s
 
 Limits to know about:
 
-- Until Google verifies the app, only the test users you list can sign in, up to 100.
-- Everyone shares your Google project's free daily limit, about 100 searches. Adding a suggested song counts as one search.
+- Until Google verifies the app, people see a warning first, and only 100 can sign in.
 
 ### Uploads
 

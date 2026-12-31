@@ -9,12 +9,12 @@ import { handleAddYouTubeSong } from "./handleAddYouTubeSong";
 /** Suggestions only have a name. YouTube is asked once someone picks one, since every search uses up the daily limit. */
 export const handleAddSongByName: HandlerFunction<ExtractWSRequestFrom["ADD_SONG_BY_NAME"]> = async ({
   ws,
-  message: { name, accessToken },
+  message: { name },
   server,
 }) => {
   if (IS_DEMO_MODE) return;
   requireRoom(ws); // open to everyone: people who can't add songs ask for it in the chat
-  const { songs, error } = await searchYouTube(name, accessToken);
+  const { songs, error } = await searchYouTube(name);
   if (songs.length === 0) {
     sendUnicast({
       ws,
