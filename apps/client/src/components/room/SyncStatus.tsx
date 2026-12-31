@@ -19,7 +19,7 @@ export const SyncStatus = () => {
   return (
     <Popover>
       <PopoverTrigger className="flex h-8 shrink-0 cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-full px-2 text-xs text-neutral-300 outline-none transition-colors hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-neutral-400 data-[state=open]:bg-white/10">
-        <span className={cn("size-2 shrink-0 rounded-full", playsLate ? "bg-red-300" : "bg-primary-400")} aria-hidden />
+        <span className={cn("size-2 shrink-0 rounded-full", playsLate ? "bg-red-300" : "bg-green-600")} aria-hidden />
         {/* Narrow phones only have room for the dot */}
         {playsLate ? "Plays late" : <span className="max-[389px]:sr-only">In sync</span>}
       </PopoverTrigger>

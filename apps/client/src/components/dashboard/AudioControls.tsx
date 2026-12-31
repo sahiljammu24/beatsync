@@ -44,7 +44,7 @@ export const AudioControls = () => {
             </div>
             <div className="flex gap-2">
               <Button
-                className="text-xs px-3 py-1 h-auto bg-primary-400 hover:bg-primary-300 text-neutral-950"
+                className="text-xs px-3 py-1 h-auto bg-primary-400 hover:bg-primary-400/90 text-primary-foreground"
                 size="sm"
                 onClick={handleStartSpatialAudio}
                 disabled={isLoadingAudio || !canMutate}

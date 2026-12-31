@@ -321,7 +321,7 @@ export const Chat = () => {
               damping: 30,
             }}
             onClick={() => scrollToBottom()}
-            className="absolute left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-3 py-1.5 bg-primary-400 hover:bg-primary-300 text-neutral-950 text-xs font-medium rounded-full shadow-lg shadow-black/30 transition-colors duration-500"
+            className="absolute left-1/2 -translate-x-1/2 z-20 flex items-center gap-1 px-3 py-1.5 bg-primary-400 hover:bg-primary-400/90 text-primary-foreground text-xs font-medium rounded-full shadow-lg shadow-black/30 transition-colors duration-500"
             style={{ bottom: `${inputAreaHeight + 16}px` }}
           >
             <ChevronDown className="w-3 h-3" />

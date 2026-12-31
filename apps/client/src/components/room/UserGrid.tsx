@@ -49,7 +49,7 @@ const ClientAvatar = memo<ClientAvatarProps>(({ client, isCurrentUser, animation
           <div className={cn("relative")}>
             <Avatar className={cn("size-10 border-2", "border-border")}>
               <AvatarImage />
-              <AvatarFallback className={isCurrentUser ? "bg-primary-400 text-neutral-950" : "bg-neutral-600"}>
+              <AvatarFallback className={isCurrentUser ? "bg-primary-400 text-primary-foreground" : "bg-neutral-600"}>
                 {client.username.slice(0, 2).toUpperCase()}
               </AvatarFallback>
             </Avatar>
@@ -66,7 +66,7 @@ const ClientAvatar = memo<ClientAvatarProps>(({ client, isCurrentUser, animation
             {/* Admin crown indicator */}
             {client.isAdmin && (
               <div className="absolute -top-0 -right-0 bg-primary-400 rounded-full p-0.5">
-                <Crown className="h-2.5 w-2.5 text-neutral-950" fill="currentColor" />
+                <Crown className="h-2.5 w-2.5 text-primary-foreground" fill="currentColor" />
               </div>
             )}
           </div>

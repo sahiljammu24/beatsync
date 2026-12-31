@@ -65,7 +65,7 @@ export const RoomQRCode = () => {
             </DialogDescription>
           </DialogHeader>
 
-          <div className="flex items-center gap-4 rounded-xl bg-primary-400 p-4 text-neutral-950">
+          <div className="flex items-center gap-4 rounded-xl bg-primary-400 p-4 text-primary-foreground">
             <div className="size-32 shrink-0 rounded-lg bg-[#fff] p-2.5 sm:size-36">
               {qrCodeDataUrl && (
                 // eslint-disable-next-line @next/next/no-img-element -- data URL from QR code generation, not a remote image
