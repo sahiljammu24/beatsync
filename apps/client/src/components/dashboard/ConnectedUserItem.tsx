@@ -121,7 +121,7 @@ export const ConnectedUserItem = memo<ConnectedUserItemProps>(({ client, isCurre
     <div className="relative">
       <Avatar className="h-8 w-8">
         <AvatarImage src={client.location?.flagSvgURL} className="object-cover w-full h-full" />
-        <AvatarFallback className={isCurrentUser ? "bg-primary-400 text-neutral-950" : "bg-neutral-600"}>
+        <AvatarFallback className={isCurrentUser ? "bg-primary-400 text-primary-foreground" : "bg-neutral-600"}>
           {client.username
             .split(/[\s-]+/)
             .map((part) => part[0])
@@ -133,7 +133,7 @@ export const ConnectedUserItem = memo<ConnectedUserItemProps>(({ client, isCurre
       {/* Admin crown indicator */}
       {client.isAdmin && (
         <div className="absolute -top-1 -right-0.5 bg-primary-400 rounded-full p-0.5">
-          <Crown className="h-2.5 w-2.5 text-neutral-950" fill="currentColor" />
+          <Crown className="h-2.5 w-2.5 text-primary-foreground" fill="currentColor" />
         </div>
       )}
     </div>
