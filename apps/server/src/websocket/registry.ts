@@ -28,6 +28,7 @@ import { handleStopSpatialAudio } from "@/websocket/handlers/stopSpatialAudio";
 import { handleReorderAudioSources } from "@/websocket/handlers/handleReorderAudioSources";
 import { handleSetLiveAudio } from "@/websocket/handlers/setLiveAudio";
 import { handleSetInCall } from "@/websocket/handlers/setInCall";
+import { handleSetMuted } from "@/websocket/handlers/setMuted";
 import { handleSetMetronome } from "@/websocket/handlers/setMetronome";
 import { handleSetLowPassFreq } from "@/websocket/handlers/setLowPassFreq";
 import { handleSetUsername } from "@/websocket/handlers/setUsername";
@@ -178,6 +179,11 @@ export const WS_REGISTRY: WebsocketRegistry = {
     handle: handleSetLiveAudio,
     description: "Start or stop sharing an admin's live sound",
   },
+  [ClientActionEnum.enum.SET_MUTED]: {
+    handle: handleSetMuted,
+    description: "Mute or unmute someone in the voice call",
+  },
+
   [ClientActionEnum.enum.SET_IN_CALL]: {
     handle: handleSetInCall,
     description: "Turn your microphone on or off in the voice call",

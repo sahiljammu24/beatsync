@@ -43,6 +43,7 @@ export const ClientActionEnum = z.enum([
   "SET_METRONOME", // Toggle metronome on/off for all clients
   "SET_LOW_PASS_FREQ", // Set low-pass filter cutoff frequency
   "LIVENESS_PONG", // Liveness reply to a server LIVENESS_PING
+  "SET_MUTED", // An admin mutes or unmutes someone in the voice call
   "SET_USERNAME", // Change your own name in the room
   "SET_LIVE_AUDIO", // Admin starts or stops sharing their computer's sound (sound itself is sent as binary frames)
   "SET_IN_CALL", // Turn your microphone on or off in the voice call (voices are sent as binary frames too)
@@ -243,6 +244,12 @@ export const SetLiveAudioSchema = z.object({
 /** People who can have their microphone on at once. Every voice is sent to every device. */
 export const MAX_CALLERS = 10;
 
+export const SetMutedSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.SET_MUTED),
+  clientId: z.string(),
+  isMuted: z.boolean(),
+});
+
 export const SetInCallSchema = z.object({
   type: z.literal(ClientActionEnum.enum.SET_IN_CALL),
   active: z.boolean(),
@@ -281,6 +288,7 @@ export const WSRequestSchema = z.discriminatedUnion("type", [
   LivenessPongSchema,
   SetLiveAudioSchema,
   SetInCallSchema,
+  SetMutedSchema,
   SetUsernameSchema,
 ]);
 export type WSRequestType = z.infer<typeof WSRequestSchema>;

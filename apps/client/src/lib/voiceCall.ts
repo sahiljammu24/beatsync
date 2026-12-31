@@ -39,10 +39,42 @@ const setAudioSession = (type: "playback" | "play-and-record") => {
   if (audioSession) audioSession.type = type;
 };
 
+/** Bluetooth headphones drop to phone-call sound while their own microphone is used, so pick another one. */
+export const pickMicrophone = (current: string, devices: Pick<MediaDeviceInfo, "kind" | "label" | "deviceId">[]) => {
+  const isBluetooth = (label: string) => /bluetooth|hands-free|airpods|buds/i.test(label);
+  if (!isBluetooth(current)) return null;
+  return devices.find(({ kind, label }) => kind === "audioinput" && label && !isBluetooth(label))?.deviceId ?? null;
+};
+
+const openMicrophone = async () => {
+  const { mediaDevices } = navigator;
+  // Any clean-up of the voice makes phones play everything, music too, in phone-call quality.
+  // Without headphones it has to stay on, or everyone would hear the music again through this microphone
+  const isCleaned = !useVoiceCallStore.getState().hasHeadphones;
+  const audio = { echoCancellation: isCleaned, noiseSuppression: isCleaned, autoGainControl: isCleaned };
+  const media = await mediaDevices.getUserMedia({ audio });
+  if (isCleaned) return media;
+  const deviceId = pickMicrophone(media.getAudioTracks()[0].label, await mediaDevices.enumerateDevices());
+  if (!deviceId) return media;
+  try {
+    const better = await mediaDevices.getUserMedia({ audio: { ...audio, deviceId: { exact: deviceId } } });
+    media.getTracks().forEach((track) => track.stop());
+    return better;
+  } catch {
+    return media; // the headset's own microphone still works
+  }
+};
+
 const setInCall = (active: boolean) => {
   const { socket } = useGlobalStore.getState();
   if (socket?.readyState !== WebSocket.OPEN) return;
   sendWSRequest({ ws: socket, request: { type: ClientActionEnum.enum.SET_IN_CALL, active } });
+};
+
+export const setMuted = (clientId: string, isMuted: boolean) => {
+  const { socket } = useGlobalStore.getState();
+  if (socket?.readyState !== WebSocket.OPEN) return;
+  sendWSRequest({ ws: socket, request: { type: ClientActionEnum.enum.SET_MUTED, clientId, isMuted } });
 };
 
 const markSpeaking = (clientId: string) => {
@@ -74,9 +106,7 @@ export const joinCall = async () => {
   try {
     expectInterruption();
     setAudioSession("play-and-record");
-    media = await navigator.mediaDevices.getUserMedia({
-      audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-    });
+    media = await openMicrophone();
     if (mic !== mine) return stopMedia();
     expectInterruption(); // again, as the permission question can take a while
     const [track] = media.getAudioTracks();
@@ -107,6 +137,7 @@ export const joinCall = async () => {
     if (mic === mine) {
       mic = null;
       setAudioSession("playback");
+      setInCall(false); // someone else joining meanwhile can already have put this device on the call
     }
     const isBlocked = error instanceof DOMException && error.name === "NotAllowedError";
     console.error("Couldn't join the call:", error);
@@ -122,15 +153,53 @@ export const turnVoiceCall = (isOn: boolean) => {
   useVoiceCallStore.setState({ isOn });
 };
 
-export const handleCallChange = (callers: CallerType[]) => {
-  useGlobalStore.setState({ callers });
+export const setHasHeadphones = (hasHeadphones: boolean) => {
+  useVoiceCallStore.setState({ hasHeadphones });
+  if (!mic) return;
+  leaveCall();
+  void joinCall();
+};
+
+const isMuted = () => {
+  const { mutedIds, currentUser } = useGlobalStore.getState();
+  return !currentUser?.isAdmin && mutedIds.includes(getClientId());
+};
+
+export const toggleMicrophone = () => {
+  if (!useVoiceCallStore.getState().isOn || !canTalk()) return;
+  if (mic) leaveCall();
+  else if (isMuted()) toast.error("An admin muted you. Ask them to unmute you.", { id: "call" });
+  else void joinCall();
+};
+
+export const handleCallChange = (callers: CallerType[], mutedIds: string[]) => {
+  const wasMuted = isMuted();
+  useGlobalStore.setState({ callers, mutedIds });
+  if (wasMuted && !isMuted()) toast.success("You can talk again.", { id: "call" });
   if (!mic || callers.some((caller) => caller.clientId === getClientId())) return;
-  if (callers.length >= MAX_CALLERS) {
+  if (mutedIds.includes(getClientId())) {
+    leaveCall();
+    toast.error("An admin muted you.", { id: "call" });
+  } else if (callers.length >= MAX_CALLERS) {
     leaveCall();
     toast.error(`The call is full. ${MAX_CALLERS} people can talk at once.`, { id: "call" });
   } else {
     setInCall(true); // the connection was lost and is back
   }
+};
+
+/** Voices go past the music's volume and filter, through their own volume and a limiter against crackling. */
+let voiceOut: { context: BaseAudioContext; gain: GainNode } | null = null;
+const getVoiceOut = (context: AudioContext) => {
+  if (voiceOut?.context !== context) {
+    const gain = context.createGain();
+    gain
+      .connect(new DynamicsCompressorNode(context, { threshold: -6, knee: 0, ratio: 20 }))
+      .connect(context.destination);
+    voiceOut = { context, gain };
+  }
+  voiceOut.gain.gain.value = useVoiceCallStore.getState().volume;
+  return voiceOut.gain;
 };
 
 export const playVoiceFrame = (data: ArrayBuffer) => {
@@ -152,7 +221,7 @@ export const playVoiceFrame = (data: ArrayBuffer) => {
   buffer.copyToChannel(frame.samples, 0);
   const node = context.createBufferSource();
   node.buffer = buffer;
-  node.connect(context.destination); // past the music's volume and filter
+  node.connect(getVoiceOut(context));
   node.start(start);
   voiceEnds.set(frame.voiceId, start + buffer.duration);
 };

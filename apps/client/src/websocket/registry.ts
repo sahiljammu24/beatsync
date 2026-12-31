@@ -34,7 +34,7 @@ const ROOM_EVENT_REGISTRY: {
     handleLiveAudioChange(event.clientId);
   },
   CALL: (event) => {
-    handleCallChange(event.callers);
+    handleCallChange(event.callers, event.mutedIds);
   },
   REACTION: (event) => {
     showReaction(event.emoji, event.clientId);

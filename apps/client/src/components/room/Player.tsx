@@ -1,5 +1,5 @@
 import { cn, extractFileNameFromUrl, formatTime, splitSongName } from "@/lib/utils";
-
+import { toggleMicrophone } from "@/lib/voiceCall";
 import { useCanMutate, useGlobalStore, useLiveStreamer } from "@/store/global";
 import { Pause, Play, Repeat, Shuffle, SkipBack, SkipForward } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -167,15 +167,15 @@ export const Player = ({ onExpand }: PlayerProps) => {
     const handleKeyDown = (e: KeyboardEvent) => {
       // A button reached with the keyboard keeps its own space key
       if (e.target instanceof HTMLElement && e.target.matches("button:focus-visible, [role=tab]:focus-visible")) return;
-      // Only trigger if space is pressed and we're not in an input field
       if (
-        e.code === "Space" &&
-        !(
-          e.target instanceof HTMLInputElement ||
-          e.target instanceof HTMLTextAreaElement ||
-          (e.target as HTMLElement).isContentEditable
-        )
+        e.target instanceof HTMLInputElement ||
+        e.target instanceof HTMLTextAreaElement ||
+        (e.target as HTMLElement).isContentEditable
       ) {
+        return;
+      }
+      if (e.code === "KeyM" && !e.repeat && !e.ctrlKey && !e.metaKey && !e.altKey) toggleMicrophone();
+      if (e.code === "Space") {
         e.preventDefault();
         if (canMutate) {
           handlePlay();

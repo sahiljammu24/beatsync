@@ -72,6 +72,29 @@ describe("live audio relay", () => {
     expect(await relayed(b)).toBe(true);
   });
 
+  it("lets only admins mute someone, who stays muted after coming back", async () => {
+    const { server, room, a, b } = setup();
+    const mute = (ws: typeof a, clientId: string, isMuted: boolean) =>
+      handleMessage(ws, JSON.stringify({ type: "SET_MUTED", clientId, isMuted }), server);
+    const canTalk = async (ws: typeof a) => {
+      await handleMessage(ws, JSON.stringify({ type: "SET_IN_CALL", active: true }), server);
+      return room.getVoiceId(ws.data.clientId) !== undefined;
+    };
+    expect(await canTalk(a)).toBe(true);
+    expect(await canTalk(b)).toBe(true);
+    await mute(b, "a", true);
+    expect(room.getVoiceId("a")).toBeDefined();
+
+    await mute(a, "b", true);
+    expect(room.getVoiceId("b")).toBeUndefined();
+    handleClose(b, server);
+    handleOpen(b, server);
+    await mute(b, "b", false);
+    expect(await canTalk(b)).toBe(false);
+    await mute(a, "b", false);
+    expect(await canTalk(b)).toBe(true);
+  });
+
   it("lets everyone talk at once and marks each voice, until they leave", async () => {
     const { server, room, a, b } = setup();
     const call = (ws: typeof a, active: boolean) =>

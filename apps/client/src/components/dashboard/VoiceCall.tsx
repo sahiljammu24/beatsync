@@ -3,11 +3,14 @@
 import { getClientId } from "@/lib/clientId";
 import { IS_DEMO_MODE } from "@/lib/demo";
 import { cn } from "@/lib/utils";
-import { canTalk, joinCall, leaveCall, turnVoiceCall } from "@/lib/voiceCall";
+import { canTalk, setHasHeadphones, setMuted, toggleMicrophone, turnVoiceCall } from "@/lib/voiceCall";
 import { useGlobalStore } from "@/store/global";
 import { useVoiceCallStore } from "@/store/voiceCall";
-import { Mic, Phone } from "lucide-react";
+import type { ClientDataType } from "@beatsync/shared";
+import { Headphones, Mic, MicOff, Phone, Volume2 } from "lucide-react";
 import { Button } from "../ui/button";
+import { DropdownMenuItem } from "../ui/dropdown-menu";
+import { Slider } from "../ui/slider";
 import { Switch } from "../ui/switch";
 
 const useIsInCall = () => useGlobalStore((state) => state.callers.some(({ clientId }) => clientId === getClientId()));
@@ -21,9 +24,9 @@ export const TalkButton = ({ hasLabel }: { hasLabel?: boolean }) => {
     <button
       type="button"
       aria-label="Your microphone"
-      title={isInCall ? "Turn your microphone off" : "Talk to everyone"}
+      title={isInCall ? "Turn your microphone off (M)" : "Talk to everyone (M)"}
       aria-pressed={isInCall}
-      onClick={isInCall ? leaveCall : joinCall}
+      onClick={toggleMicrophone}
       className={cn(
         "flex h-9 min-w-9 cursor-pointer items-center justify-center gap-1.5 rounded-full px-2.5 text-sm outline-none transition-colors focus-visible:ring-2 focus-visible:ring-neutral-400",
         isInCall ? "bg-primary-700 text-white" : "text-neutral-300 hover:bg-white/10 hover:text-white"
@@ -35,22 +38,84 @@ export const TalkButton = ({ hasLabel }: { hasLabel?: boolean }) => {
   );
 };
 
-export const VoiceCallSwitch = () => {
-  const isOn = useVoiceCallStore((state) => state.isOn);
+export const VoiceCallSettings = () => {
+  const { isOn, volume, hasHeadphones } = useVoiceCallStore();
   if (IS_DEMO_MODE) return null;
   return (
-    <label className="m-3 flex cursor-pointer items-center gap-3 rounded-lg border border-neutral-800 bg-neutral-950/40 p-3 text-sm">
-      <Phone className="size-5 shrink-0 text-neutral-400" aria-hidden />
-      <span className="min-w-0 flex-1">
-        <span className="block font-medium text-white">Voice call</span>
-        <span className="block text-xs text-neutral-400">
-          {isOn
-            ? "Tap the microphone at the top to talk. Everyone can talk at once."
-            : "Off. You don't hear voices on this device."}
+    <section
+      aria-label="Voice call settings"
+      className="m-3 space-y-4 rounded-lg border border-neutral-800 bg-neutral-950/40 p-3 text-sm"
+    >
+      <label className="flex cursor-pointer items-center gap-3">
+        <Phone className="size-5 shrink-0 text-neutral-400" aria-hidden />
+        <span className="min-w-0 flex-1">
+          <span className="block font-medium text-white">Voice call</span>
+          <span className="block text-xs text-neutral-400">
+            {isOn
+              ? "Tap the microphone at the top to talk. Everyone can talk at once."
+              : "Off. You don't hear voices on this device."}
+          </span>
         </span>
-      </span>
-      <Switch aria-label="Voice call" checked={isOn} onCheckedChange={turnVoiceCall} />
-    </label>
+        <Switch aria-label="Voice call" checked={isOn} onCheckedChange={turnVoiceCall} />
+      </label>
+      {isOn && (
+        <>
+          <label className="flex cursor-pointer items-center gap-3">
+            <Headphones className="size-5 shrink-0 text-neutral-400" aria-hidden />
+            <span className="min-w-0 flex-1">
+              <span className="block font-medium text-white">I use headphones</span>
+              <span className="block text-xs text-neutral-400">
+                Better music sound while you talk. With speakers, keep this off or others hear an echo.
+              </span>
+            </span>
+            <Switch aria-label="I use headphones" checked={hasHeadphones} onCheckedChange={setHasHeadphones} />
+          </label>
+          <div className="flex items-center gap-3">
+            <Volume2 className="size-5 shrink-0 text-neutral-400" aria-hidden />
+            <span className="shrink-0 font-medium text-white">Voices</span>
+            <Slider
+              aria-label="Volume of voices on this device"
+              value={[volume * 100]}
+              max={200}
+              step={5}
+              onValueChange={([value]) => useVoiceCallStore.setState({ volume: value / 100 })}
+            />
+            <span className="w-10 shrink-0 text-right text-xs text-neutral-400">{Math.round(volume * 100)}%</span>
+          </div>
+        </>
+      )}
+    </section>
+  );
+};
+
+const useCallState = ({ clientId, isAdmin }: ClientDataType) => ({
+  isInCall: useGlobalStore((state) => state.callers.some((caller) => caller.clientId === clientId)),
+  isMuted: useGlobalStore((state) => !isAdmin && state.mutedIds.includes(clientId)),
+});
+
+/** Next to a name in the people list: microphone on, or muted by an admin. */
+export const MicSign = ({ client }: { client: ClientDataType }) => {
+  const { isInCall, isMuted } = useCallState(client);
+  const isSpeaking = useGlobalStore((state) => state.speakingIds.includes(client.clientId));
+  if (isMuted) return <MicOff role="img" aria-label="Muted" className="size-4 shrink-0 text-neutral-500" />;
+  if (!isInCall) return null;
+  return (
+    <Mic
+      role="img"
+      aria-label="Microphone on"
+      className={cn("size-4 shrink-0 transition-colors", isSpeaking ? "text-primary-400" : "text-neutral-500")}
+    />
+  );
+};
+
+export const MuteMenuItem = ({ client }: { client: ClientDataType }) => {
+  const { isInCall, isMuted } = useCallState(client);
+  if (client.isAdmin && !isInCall) return null; // another admin can turn their microphone on again
+  return (
+    <DropdownMenuItem onClick={() => setMuted(client.clientId, !isMuted)} className="text-xs">
+      {isMuted ? <Mic className="mr-2 size-3" /> : <MicOff className="mr-2 size-3" />}
+      {isMuted ? "Unmute" : client.isAdmin ? "Turn off microphone" : "Mute"}
+    </DropdownMenuItem>
   );
 };
 
@@ -88,7 +153,7 @@ export const CallBar = () => {
           size="sm"
           variant={isInCall ? "secondary" : "default"}
           className="shrink-0 cursor-pointer"
-          onClick={isInCall ? leaveCall : joinCall}
+          onClick={toggleMicrophone}
         >
           {isInCall ? "Leave" : "Join"}
         </Button>

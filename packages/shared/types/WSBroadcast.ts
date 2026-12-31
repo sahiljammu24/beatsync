@@ -74,6 +74,7 @@ export type CallerType = z.infer<typeof CallerSchema>;
 const CallSchema = z.object({
   type: z.literal("CALL"),
   callers: z.array(CallerSchema),
+  mutedIds: z.array(z.string()), // people an admin muted. Admins can always talk
 });
 
 // An emoji that floats up on every screen

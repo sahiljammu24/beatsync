@@ -134,6 +134,7 @@ export class RoomManager {
   private liveStreamerId: string | null = null;
   private callers = new Map<string, number>(); // clientId to voiceId
   private nextVoiceId = 1;
+  private mutedIds = new Set<string>(); // kept when someone leaves, so coming back does not unmute them
   private sleepTimer?: { endsAt: number; timeout: NodeJS.Timeout };
   // Map of trackId to job status
   private activeStreamJobs = new Map<string, { status: string }>();
@@ -872,14 +873,24 @@ export class RoomManager {
   /** Anyone can join the voice call until it is full. */
   setInCall(clientId: string, active: boolean): void {
     if (!active) this.callers.delete(clientId);
+    else if (this.mutedIds.has(clientId) && !this.clientData.get(clientId)?.isAdmin) return;
     else if (this.wsConnections.has(clientId) && !this.callers.has(clientId) && this.callers.size < MAX_CALLERS) {
       this.callers.set(clientId, this.nextVoiceId++);
     }
   }
 
+  /** Ends someone's turn on the call. They can't come back until they are unmuted or become an admin. */
+  setMuted(clientId: string, isMuted: boolean): void {
+    if (!isMuted) this.mutedIds.delete(clientId);
+    else if (this.clientData.has(clientId)) {
+      this.mutedIds.add(clientId);
+      this.callers.delete(clientId);
+    }
+  }
+
   getCallMessage(): WSBroadcastType {
     const callers = [...this.callers].map(([clientId, voiceId]) => ({ clientId, voiceId }));
-    return { type: "ROOM_EVENT", event: { type: "CALL", callers } };
+    return { type: "ROOM_EVENT", event: { type: "CALL", callers, mutedIds: [...this.mutedIds] } };
   }
 
   broadcastCall(server: BunServer): void {

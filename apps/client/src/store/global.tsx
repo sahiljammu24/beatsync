@@ -158,6 +158,7 @@ interface GlobalStateValues {
   // Client sharing their computer's sound, if any
   liveStreamerId: string | null;
   callers: CallerType[]; // people with their microphone on
+  mutedIds: string[]; // people an admin muted
   speakingIds: string[]; // the callers speaking right now
   isMicChanging: boolean; // the microphone is turning on or off, which can interrupt the sound
   sleepTimerEndsAt: number | null; // epoch ms
@@ -302,6 +303,7 @@ const initialState: GlobalStateValues = {
 
   liveStreamerId: null,
   callers: [],
+  mutedIds: [],
   speakingIds: [],
   isMicChanging: false,
   liveLevel: 0,

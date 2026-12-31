@@ -164,6 +164,8 @@ export const WebSocketManager = ({ roomId }: WebSocketManagerProps) => {
       }
     };
     window.addEventListener("pageshow", handlePageShow);
+    // Hosting can take 20 seconds to notice a closed page, so say goodbye to the call first
+    window.addEventListener("pagehide", leaveCall);
 
     // Wake events are event-driven, so they work even when the tab's timers are
     // throttled in the background: reconnect promptly after network changes or
@@ -191,6 +193,7 @@ export const WebSocketManager = ({ roomId }: WebSocketManagerProps) => {
       leaveCall();
 
       window.removeEventListener("pageshow", handlePageShow);
+      window.removeEventListener("pagehide", leaveCall);
       window.removeEventListener("online", handleOnline);
       document.removeEventListener("visibilitychange", handleVisibilityChange);
 

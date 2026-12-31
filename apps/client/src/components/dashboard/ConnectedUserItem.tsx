@@ -17,6 +17,7 @@ import { Input } from "../ui/input";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "../ui/dropdown-menu";
 import { Popover, PopoverContent, PopoverTrigger } from "../ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "../ui/tooltip";
+import { MicSign, MuteMenuItem } from "./VoiceCall";
 
 export interface ConnectedUserItemProps {
   client: ClientDataType;
@@ -188,6 +189,7 @@ export const ConnectedUserItem = memo<ConnectedUserItemProps>(({ client, isCurre
       ) : (
         <div className="min-w-0 truncate text-sm font-medium">{client.username}</div>
       )}
+      <MicSign client={client} />
       {isCurrentUser && !isRenaming && (
         <Button
           variant="ghost"
@@ -221,7 +223,8 @@ export const ConnectedUserItem = memo<ConnectedUserItemProps>(({ client, isCurre
               <MoreVertical className="size-4" />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent align="end" className="w-40">
+          <DropdownMenuContent align="end" className="w-44">
+            <MuteMenuItem client={client} />
             {client.isAdmin ? (
               <DropdownMenuItem onClick={() => onSetAdmin(client.clientId, false)} className="text-xs">
                 <Crown className="h-3 w-3 mr-2 text-red-500" />
