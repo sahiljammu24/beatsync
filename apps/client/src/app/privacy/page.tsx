@@ -63,7 +63,8 @@ export default function Privacy() {
           ipapi.co, country.is and ipwho.is.
         </li>
         <li>
-          Files you upload can be played by everyone in the room. Sound you share live is passed on and not saved.
+          Files you upload can be played by everyone in the room. Sound you share live and what you say on the
+          walkie-talkie are passed on and not saved. The microphone is on only while you’re talking.
         </li>
         <li>
           A room, with its chat and uploaded files, is normally deleted about a minute after the last person leaves.

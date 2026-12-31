@@ -26,6 +26,7 @@ import {
   epochNow,
   getYouTubeId,
   LOW_PASS_CONSTANTS,
+  MAX_TALK_MS,
   NTP_CONSTANTS,
 } from "@beatsync/shared";
 import { AudioSourceSchema, GRID } from "@beatsync/shared/types/basic";
@@ -131,6 +132,7 @@ export class RoomManager {
   private lowPassFreq: number = LOW_PASS_CONSTANTS.MAX_FREQ; // Default bypassed (full spectrum)
   private isMetronomeEnabled = false;
   private liveStreamerId: string | null = null;
+  private talker: { clientId: string; until: number } | null = null;
   private sleepTimer?: { endsAt: number; timeout: NodeJS.Timeout };
   // Map of trackId to job status
   private activeStreamJobs = new Map<string, { status: string }>();
@@ -857,6 +859,20 @@ export class RoomManager {
   /** The first admin to start keeps the slot until they leave or any admin stops it. */
   setLiveAudio(clientId: string, active: boolean): void {
     this.liveStreamerId = active ? (this.getLiveStreamerId() ?? clientId) : null;
+  }
+
+  /** Who is talking on the walkie-talkie. Someone who left or ran out of time no longer counts. */
+  getTalkerId(): string | null {
+    const { talker } = this;
+    if (!talker || epochNow() > talker.until) return null;
+    return this.getClients().some((client) => client.clientId === talker.clientId) ? talker.clientId : null;
+  }
+
+  /** One voice at a time: the first person keeps the turn until they let go. */
+  setTalking(clientId: string, active: boolean): void {
+    const talkerId = this.getTalkerId();
+    if (active && !talkerId) this.talker = { clientId, until: epochNow() + MAX_TALK_MS };
+    if (!active && talkerId === clientId) this.talker = null;
   }
 
   getSleepTimerEnd(): number | null {

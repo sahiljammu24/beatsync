@@ -5,6 +5,7 @@ import { Player } from "../room/Player";
 import { GlobalVolumeControl } from "./GlobalVolumeControl";
 import { MetronomeSound } from "./Metronome";
 import { ReactionBar } from "./Reactions";
+import { TalkButton } from "./WalkieTalkie";
 
 interface BottomProps {
   children?: ReactNode;
@@ -34,6 +35,7 @@ export const Bottom = ({ children, isFullScreen, onToggleFullScreen, hasLyricsOp
           <div className="hidden lg:block">
             <GlobalVolumeControl />
           </div>
+          {isFullScreen && <TalkButton />}
           {isFullScreen && (
             <button
               type="button"

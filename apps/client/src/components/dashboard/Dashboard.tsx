@@ -6,7 +6,7 @@ import { useGlobalStore, useLiveStreamer } from "@/store/global";
 import { getYouTubeId } from "@beatsync/shared";
 import { ListMusic, MessageCircle, SlidersHorizontal, Users } from "lucide-react";
 import { motion } from "motion/react";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Artwork } from "../Artwork";
 import { TopBar } from "../room/TopBar";
 import { SyncProgress } from "../ui/SyncProgress";
@@ -19,6 +19,7 @@ import { FloatingReactions } from "./Reactions";
 import { Right, UnreadDot } from "./Right";
 import { Chat } from "./right/Chat";
 import { SpatialAudio } from "./right/SpatialAudio";
+import { TalkStatus } from "./WalkieTalkie";
 import { YouTubePlayer } from "./YouTubePlayer";
 
 interface DashboardProps {
@@ -45,6 +46,12 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
   const selectedAudioUrl = useGlobalStore((state) => state.selectedAudioUrl);
   const isYouTubeSelected = !!getYouTubeId(selectedAudioUrl);
 
+  const [isVideoMinimized, setIsVideoMinimized] = useState(false);
+  const videoArea = useRef<HTMLDivElement>(null);
+  const isVideoFloating = isYouTubeSelected && isVideoMinimized;
+  // So the last songs can be scrolled out from under the small video
+  const videoSpace = isVideoFloating && "*:pb-[320px]";
+
   const isReady = isSynced && !isLoadingAudio;
   const fullScreen = useFullScreen();
   const isFullScreen = fullScreen.isOn && isReady;
@@ -58,6 +65,7 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
     <div className="w-full h-dvh flex flex-col text-white bg-neutral-950">
       <BeatFlash />
       <FloatingReactions />
+      <TalkStatus />
       {!isFullScreen && <TopBar roomId={roomId} />}
 
       {/* Show SyncProgress during reconnection (when user has already started but lost sync) */}
@@ -71,9 +79,17 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
           transition={{ duration: 0.3 }}
         >
           <Tabs value={mobileTab} onValueChange={setMobileTab} className="min-h-0 flex-1 gap-0">
-            <div className={cn("relative flex min-h-0 flex-1 flex-col", lyrics && "lg:flex-row")}>
+            <div ref={videoArea} className={cn("relative flex min-h-0 flex-1 flex-col", lyrics && "lg:flex-row")}>
               {/* Above the panel on phones, under the left column on desktop */}
-              {hasYouTubeSongs && <YouTubePlayer isFullScreen={isFullScreen} hasLyrics={!!lyrics} />}
+              {hasYouTubeSongs && (
+                <YouTubePlayer
+                  isFullScreen={isFullScreen}
+                  hasLyrics={!!lyrics}
+                  isMinimized={isVideoMinimized}
+                  onToggleSize={() => setIsVideoMinimized(!isVideoMinimized)}
+                  area={videoArea}
+                />
+              )}
               {isFullScreen && !isYouTubeSelected && (
                 <div
                   className={cn(
@@ -101,19 +117,21 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
               <div className={isFullScreen ? "hidden" : "contents"}>
                 {/* Desktop: everything side by side */}
                 <div className="hidden lg:flex lg:flex-1 lg:overflow-hidden min-h-0">
-                  <Left className={cn("flex", isYouTubeSelected && "mb-[224px]")} />
+                  <Left
+                    className={cn("flex", isYouTubeSelected && (isVideoMinimized ? "lg:pb-[260px]" : "mb-[256px]"))}
+                  />
                   <Main onCloseTip={closeTip} />
                   <Right />
                 </div>
 
                 {/* Phone: one panel at a time, picked from the bar under the player */}
-                <TabsContent value="music" className="min-h-0 overflow-y-auto lg:hidden">
+                <TabsContent value="music" className={cn("min-h-0 overflow-y-auto lg:hidden", videoSpace)}>
                   <Main onCloseTip={closeTip} />
                 </TabsContent>
-                <TabsContent value="room" className="min-h-0 overflow-y-auto lg:hidden">
+                <TabsContent value="room" className={cn("min-h-0 overflow-y-auto lg:hidden", videoSpace)}>
                   <Left className="flex min-h-full" />
                 </TabsContent>
-                <TabsContent value="sound" className="min-h-0 overflow-y-auto pt-3 lg:hidden">
+                <TabsContent value="sound" className={cn("min-h-0 overflow-y-auto pt-3 lg:hidden", videoSpace)}>
                   <SpatialAudio />
                 </TabsContent>
                 <TabsContent value="chat" className="min-h-0 overflow-hidden lg:hidden">

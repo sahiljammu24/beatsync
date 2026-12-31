@@ -1,5 +1,13 @@
 import { describe, expect, it } from "bun:test";
-import { decodeLiveFrame, encodeLiveFrame, loudness, scheduleFrame, type Schedule } from "../liveFrames";
+import {
+  decodeLiveFrame,
+  decodeVoiceFrame,
+  encodeLiveFrame,
+  encodeVoiceFrame,
+  loudness,
+  scheduleFrame,
+  type Schedule,
+} from "../liveFrames";
 
 describe("live frames", () => {
   it("survives a round trip and clips loud samples", () => {
@@ -12,6 +20,18 @@ describe("live frames", () => {
     expect(frame?.left[1]).toBe(1);
     expect(frame?.right[0]).toBe(-1);
     expect(decodeLiveFrame(new ArrayBuffer(13))).toBeNull();
+  });
+});
+
+describe("voice frames", () => {
+  it("shrinks to about 16 kHz, and is never taken for live sound", () => {
+    const voice = encodeVoiceFrame(48000, new Float32Array([0.3, 0.6, 0.9, -1, -1, -1, 0.5]));
+    const frame = decodeVoiceFrame(voice);
+    expect(frame?.sampleRate).toBe(16000);
+    expect(frame?.samples).toHaveLength(2);
+    expect(frame?.samples[0]).toBeCloseTo(0.6, 3);
+    expect(frame?.samples[1]).toBe(-1);
+    expect(decodeVoiceFrame(encodeLiveFrame(1234.5, 48000, new Float32Array(2), new Float32Array(2)))).toBeNull();
   });
 });
 

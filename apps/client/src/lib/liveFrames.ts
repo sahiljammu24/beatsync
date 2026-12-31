@@ -27,6 +27,32 @@ export const decodeLiveFrame = (frame: ArrayBuffer) => {
   return { playAt: header.getFloat64(0, true), sampleRate: header.getUint32(8, true), left, right };
 };
 
+const VOICE_RATE = 16000;
+
+/** Voice from the walkie-talkie: play time 0, then one channel at about 16 kHz, a sixth of the size of live sound. */
+export const encodeVoiceFrame = (sampleRate: number, sound: Float32Array) => {
+  const step = Math.max(1, Math.floor(sampleRate / VOICE_RATE));
+  const length = Math.floor(sound.length / step);
+  const frame = new ArrayBuffer(HEADER_BYTES + length * 2);
+  new DataView(frame).setUint32(8, Math.round(sampleRate / step), true);
+  const samples = new Int16Array(frame, HEADER_BYTES);
+  for (let i = 0; i < length; i++) {
+    let sum = 0; // averaged, because dropping samples would whistle
+    for (let j = 0; j < step; j++) sum += sound[i * step + j];
+    samples[i] = Math.max(-1, Math.min(1, sum / step)) * 32767;
+  }
+  return frame;
+};
+
+export const isVoiceFrame = (frame: ArrayBuffer) =>
+  frame.byteLength > HEADER_BYTES && new DataView(frame).getFloat64(0, true) === 0;
+
+export const decodeVoiceFrame = (frame: ArrayBuffer) => {
+  if (!isVoiceFrame(frame) || frame.byteLength % 2 !== 0) return null;
+  const samples = Float32Array.from(new Int16Array(frame, HEADER_BYTES), (sample) => sample / 32767);
+  return { sampleRate: new DataView(frame).getUint32(8, true), samples };
+};
+
 /** Loudness from 0 (silent) to 5, about 9 dB per step. */
 export const loudness = (samples: Float32Array) => {
   let peak = 0;

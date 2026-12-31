@@ -86,6 +86,11 @@ export const handleOpen = (ws: ServerWebSocket<WSData>, server: BunServer) => {
 
   sendToClient({
     ws,
+    message: { type: "ROOM_EVENT", event: { type: "TALKING", clientId: room.getTalkerId() } },
+  });
+
+  sendToClient({
+    ws,
     message: { type: "ROOM_EVENT", event: { type: "SLEEP_TIMER", endsAt: room.getSleepTimerEnd() } },
   });
 
@@ -173,12 +178,22 @@ export const handleOpen = (ws: ServerWebSocket<WSData>, server: BunServer) => {
 
 // About four times the size the client sends
 const MAX_LIVE_FRAME_BYTES = 64 * 1024;
+const MAX_VOICE_FRAME_BYTES = 16 * 1024;
 
-/** Binary frames are live sound. Pass them on only from the admin who is sharing. */
-const relayLiveAudio = (ws: ServerWebSocket<WSData>, frame: Buffer, server: BunServer): void => {
+/** Voice has no play time, so its frames start with 0. */
+const isVoice = (frame: Buffer) => frame.byteLength >= 8 && frame.readDoubleLE(0) === 0;
+
+/** Binary frames are sound. Pass live sound on only from the admin who is sharing, and voice from whoever has the turn. */
+const relaySound = (ws: ServerWebSocket<WSData>, frame: Buffer, server: BunServer): void => {
   const { roomId, clientId } = ws.data;
   const room = globalManager.getRoom(roomId);
   room?.markClientSeen(clientId);
+
+  if (isVoice(frame)) {
+    if (frame.byteLength > MAX_VOICE_FRAME_BYTES || room?.getTalkerId() !== clientId) return;
+    ws.publish(roomId, frame); // to everyone else
+    return;
+  }
 
   if (frame.byteLength > MAX_LIVE_FRAME_BYTES) return;
   if (room?.getLiveStreamerId() !== clientId || !room.getClient(clientId)?.isAdmin) return;
@@ -190,7 +205,7 @@ export const handleMessage = async (ws: ServerWebSocket<WSData>, message: string
   const { roomId, username } = ws.data;
 
   if (typeof message !== "string") {
-    relayLiveAudio(ws, message, server);
+    relaySound(ws, message, server);
     return;
   }
 

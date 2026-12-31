@@ -8,7 +8,8 @@ import { beforeEach, describe, expect, it, spyOn } from "bun:test";
 mockR2();
 
 const ROOM_ID = "live-test-room";
-const FRAME = Buffer.alloc(100);
+const FRAME = Buffer.alloc(100, 1);
+const VOICE = Buffer.alloc(100); // voice frames start with 0
 
 describe("live audio relay", () => {
   beforeEach(() => {
@@ -44,7 +45,7 @@ describe("live audio relay", () => {
     await setLive(b, true);
     expect(await relayed(a)).toBe(true);
     expect(await relayed(b)).toBe(false);
-    expect(await relayed(a, Buffer.alloc(65 * 1024))).toBe(false);
+    expect(await relayed(a, Buffer.alloc(65 * 1024, 1))).toBe(false);
 
     await setLive(b, false);
     expect(await relayed(a)).toBe(false);
@@ -68,5 +69,37 @@ describe("live audio relay", () => {
     handleClose(a, server);
     await setLive(b, true);
     expect(await relayed(b)).toBe(true);
+  });
+
+  it("lets one person talk at a time, without admin, until they let go, leave or run out of time", async () => {
+    const { server, a, b } = setup();
+    const talk = (ws: typeof a, active: boolean) =>
+      handleMessage(ws, JSON.stringify({ type: "SET_TALKING", active }), server);
+    const heard = async (ws: typeof a, frame = VOICE) => {
+      const publish = spyOn(ws, "publish");
+      publish.mockClear();
+      await handleMessage(ws, frame, server);
+      return publish.mock.calls.length === 1;
+    };
+
+    expect(await heard(b)).toBe(false);
+    await talk(b, true);
+    await talk(a, true);
+    await talk(a, false); // someone else can't end it
+    expect(await heard(b)).toBe(true);
+    expect(await heard(a)).toBe(false);
+    expect(await heard(b, Buffer.alloc(17 * 1024))).toBe(false);
+
+    await talk(b, false);
+    expect(await heard(b)).toBe(false);
+
+    await talk(b, true);
+    const clock = spyOn(performance, "now").mockReturnValue(performance.now() + 61_000);
+    expect(await heard(b)).toBe(false);
+    clock.mockRestore();
+
+    handleClose(b, server);
+    await talk(a, true);
+    expect(await heard(a)).toBe(true);
   });
 });

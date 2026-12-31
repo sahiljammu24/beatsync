@@ -4,6 +4,7 @@ import { Users } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { RoomQRCode } from "../dashboard/CopyRoom";
+import { TalkButton } from "../dashboard/WalkieTalkie";
 import { ThemeToggle } from "../ThemeToggle";
 import { SyncProgress } from "../ui/SyncProgress";
 import { SyncStatus } from "./SyncStatus";
@@ -41,6 +42,7 @@ export const TopBar = ({ roomId }: TopBarProps) => {
           <SyncStatus />
         </div>
         <div className="flex shrink-0 items-center gap-1 sm:gap-2">
+          <TalkButton hasLabel />
           <ThemeToggle />
           <RoomQRCode />
         </div>

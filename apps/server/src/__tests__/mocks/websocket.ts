@@ -12,6 +12,9 @@ export function createMockWs(data: { clientId: string; username?: string; roomId
     subscribe: mock(() => {
       /* noop */
     }),
+    publish: mock(() => {
+      /* noop */
+    }),
     send: mock(() => {
       /* noop */
     }),

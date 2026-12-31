@@ -72,6 +72,28 @@ export const stopSharing = () => {
 /** Admins can also end someone else's share. */
 export const endLive = () => (sharing ? stopSharing() : setLive(false));
 
+/** Hands over the sound of a track in pieces of 4096 samples. Gives a function that ends it. */
+export const captureSound = async (
+  track: MediaStreamTrack,
+  onSound: (left: Float32Array, right: Float32Array, sampleRate: number) => void
+) => {
+  const context = audioContextManager.getContext();
+  if (loadedIn !== context) {
+    const url = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "text/javascript" }));
+    await context.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
+    loadedIn = context;
+  }
+  const source = context.createMediaStreamSource(new MediaStream([track]));
+  const capture = new AudioWorkletNode(context, "live-capture", { numberOfOutputs: 0 });
+  capture.port.onmessage = ({ data: [left, right] }: MessageEvent<[Float32Array, Float32Array]>) =>
+    onSound(left, right, context.sampleRate);
+  source.connect(capture);
+  return () => {
+    capture.port.onmessage = null;
+    source.disconnect();
+  };
+};
+
 export const startSharing = async () => {
   const audio: TabAudioConstraints = {
     echoCancellation: false,
@@ -105,37 +127,25 @@ export const startSharing = async () => {
       );
     }
 
-    const context = audioContextManager.getContext();
-    if (loadedIn !== context) {
-      const url = URL.createObjectURL(new Blob([CAPTURE_WORKLET], { type: "text/javascript" }));
-      await context.audioWorklet.addModule(url).finally(() => URL.revokeObjectURL(url));
-      loadedIn = context;
-    }
-
-    const source = context.createMediaStreamSource(new MediaStream([track]));
-    const capture = new AudioWorkletNode(context, "live-capture", { numberOfOutputs: 0 });
-
     let nextPlayAt = 0;
-    capture.port.onmessage = ({ data: [left, right] }: MessageEvent<[Float32Array, Float32Array]>) => {
+    const stopCapture = await captureSound(track, (left, right, sampleRate) => {
       const { socket, offsetEstimate, liveStreamerId, currentUser } = useGlobalStore.getState();
       const playAt = epochNow() + offsetEstimate + LIVE_DELAY_MS;
-      nextPlayAt += (left.length / context.sampleRate) * 1000;
+      nextPlayAt += (left.length / sampleRate) * 1000;
       // Follow the clock slowly, so late timers here don't reach the listeners
       const error = playAt - nextPlayAt;
       nextPlayAt += Math.abs(error) > 150 ? error : error * 0.02;
 
       if (socket?.readyState !== WebSocket.OPEN || socket.bufferedAmount > MAX_UNSENT_BYTES) return;
       if (!currentUser || liveStreamerId !== currentUser.clientId) return;
-      socket.send(encodeLiveFrame(nextPlayAt, context.sampleRate, left, right));
-    };
-    source.connect(capture);
+      socket.send(encodeLiveFrame(nextPlayAt, sampleRate, left, right));
+    });
 
     stopSharing();
     sharing = {
       confirmed: false,
       stop: () => {
-        capture.port.onmessage = null;
-        source.disconnect();
+        stopCapture();
         stopMedia();
       },
     };

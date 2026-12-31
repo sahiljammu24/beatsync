@@ -68,6 +68,12 @@ const LiveAudioSchema = z.object({
   clientId: z.string().nullable(),
 });
 
+// Who is talking on the walkie-talkie, if anyone
+const TalkingSchema = z.object({
+  type: z.literal("TALKING"),
+  clientId: z.string().nullable(),
+});
+
 // An emoji that floats up on every screen
 const ReactionSchema = z.object({
   type: z.literal("REACTION"),
@@ -90,6 +96,7 @@ const RoomEventSchema = z.object({
     ChatUpdateSchema,
     LoadAudioSourceSchema,
     LiveAudioSchema,
+    TalkingSchema,
     ReactionSchema,
     SleepTimerSchema,
   ]),

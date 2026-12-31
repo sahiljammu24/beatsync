@@ -11,6 +11,7 @@ Try it: [beatsync-nine-azure.vercel.app](https://beatsync-nine-azure.vercel.app)
 - Start a room and invite people with a link, a QR code or its 6-digit number. No account needed.
 - Choose whether everyone or only admins control the music. Others can ask for songs in the chat.
 - Share the sound of a browser tab live with the whole room.
+- Tap or hold a button to talk to everyone like a walkie-talkie, while the music turns down. Each person can switch it off.
 - Send emoji that float up on everyone's screen.
 
 **Music**

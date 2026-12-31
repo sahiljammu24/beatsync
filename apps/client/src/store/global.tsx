@@ -156,6 +156,7 @@ interface GlobalStateValues {
 
   // Client sharing their computer's sound, if any
   liveStreamerId: string | null;
+  talkerId: string | null; // who is talking on the walkie-talkie
   sleepTimerEndsAt: number | null; // epoch ms
   liveLevel: number; // loudness of the live sound, 0 to 5
   isLiveSilent: boolean; // nothing heard for a few seconds
@@ -297,6 +298,7 @@ const initialState: GlobalStateValues = {
   isMetronomeActive: false,
 
   liveStreamerId: null,
+  talkerId: null,
   liveLevel: 0,
   isLiveSilent: false,
 

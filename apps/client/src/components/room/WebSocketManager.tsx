@@ -5,7 +5,9 @@ import { useWebSocketReconnection } from "@/hooks/useWebSocketReconnection";
 import { IS_DEMO_MODE } from "@/lib/demo";
 import { getUserLocation } from "@/lib/ip";
 import { playLiveFrame, stopSharing } from "@/lib/liveAudio";
+import { isVoiceFrame } from "@/lib/liveFrames";
 import { getWsUrl } from "@/lib/urls";
+import { playVoiceFrame } from "@/lib/walkieTalkie";
 import { useGlobalStore } from "@/store/global";
 import { useRoomStore } from "@/store/room";
 import { sendWSRequest } from "@/utils/ws";
@@ -127,9 +129,10 @@ export const WebSocketManager = ({ roomId }: WebSocketManagerProps) => {
       // Update last message received time for connection health
       useGlobalStore.setState({ lastMessageReceivedTime: Date.now() });
 
-      // Binary frames are live sound; everything else is JSON
+      // Binary frames are live sound or voice; everything else is JSON
       if (msg.data instanceof ArrayBuffer) {
-        playLiveFrame(msg.data);
+        if (isVoiceFrame(msg.data)) playVoiceFrame(msg.data);
+        else playLiveFrame(msg.data);
         return;
       }
 
