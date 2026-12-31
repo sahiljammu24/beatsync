@@ -6,6 +6,7 @@ import { validateFullRoomId, validatePartialRoomId } from "@/lib/room";
 import { useRoomStore } from "@/store/room";
 import { useQuery } from "@tanstack/react-query";
 import { Loader2 } from "lucide-react";
+import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { Controller, useForm } from "react-hook-form";
@@ -199,6 +200,15 @@ export const Join = () => {
         ) : null}
 
         <ActiveRooms />
+
+        <nav className="mt-6 flex justify-center gap-5 text-sm text-neutral-400">
+          <Link href="/privacy" className="py-2 underline hover:text-white">
+            Privacy policy
+          </Link>
+          <Link href="/terms" className="py-2 underline hover:text-white">
+            Terms of service
+          </Link>
+        </nav>
       </section>
     </main>
   );
