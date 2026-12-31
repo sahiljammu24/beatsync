@@ -5,7 +5,7 @@ import { Player } from "../room/Player";
 import { GlobalVolumeControl } from "./GlobalVolumeControl";
 import { MetronomeSound } from "./Metronome";
 import { ReactionBar } from "./Reactions";
-import { TalkButton } from "./WalkieTalkie";
+import { TalkButton } from "./VoiceCall";
 
 interface BottomProps {
   children?: ReactNode;

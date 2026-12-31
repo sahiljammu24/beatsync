@@ -29,7 +29,7 @@ export const decodeLiveFrame = (frame: ArrayBuffer) => {
 
 const VOICE_RATE = 16000;
 
-/** Voice from the walkie-talkie: play time 0, then one channel at about 16 kHz, a sixth of the size of live sound. */
+/** A voice on the call: 0 instead of a play time, which the server swaps for the speaker's number below 0, then one channel at about 16 kHz, a sixth of the size of live sound. */
 export const encodeVoiceFrame = (sampleRate: number, sound: Float32Array) => {
   const step = Math.max(1, Math.floor(sampleRate / VOICE_RATE));
   const length = Math.floor(sound.length / step);
@@ -45,12 +45,30 @@ export const encodeVoiceFrame = (sampleRate: number, sound: Float32Array) => {
 };
 
 export const isVoiceFrame = (frame: ArrayBuffer) =>
-  frame.byteLength > HEADER_BYTES && new DataView(frame).getFloat64(0, true) === 0;
+  frame.byteLength > HEADER_BYTES && new DataView(frame).getFloat64(0, true) <= 0;
 
 export const decodeVoiceFrame = (frame: ArrayBuffer) => {
   if (!isVoiceFrame(frame) || frame.byteLength % 2 !== 0) return null;
   const samples = Float32Array.from(new Int16Array(frame, HEADER_BYTES), (sample) => sample / 32767);
-  return { sampleRate: new DataView(frame).getUint32(8, true), samples };
+  const header = new DataView(frame);
+  return { voiceId: -header.getFloat64(0, true), sampleRate: header.getUint32(8, true), samples };
+};
+
+const VOICE_PEAK = 0.015;
+const HANG_PIECES = 14; // about 600 ms, so the ends of words and short breaths stay
+
+/** Gives the pieces worth sending: nothing while it's quiet, and the piece before a voice starts, so words aren't cut. */
+export const createVoiceGate = () => {
+  let open = 0;
+  let previous: Float32Array | null = null;
+  return (sound: Float32Array): Float32Array[] => {
+    const wasOpen = open > 0;
+    open = sound.some((sample) => Math.abs(sample) > VOICE_PEAK) ? HANG_PIECES : open - 1;
+    const before = previous;
+    previous = sound;
+    if (open <= 0) return [];
+    return wasOpen || !before ? [sound] : [before, sound];
+  };
 };
 
 /** Loudness from 0 (silent) to 5, about 9 dB per step. */

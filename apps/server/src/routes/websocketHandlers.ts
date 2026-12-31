@@ -84,10 +84,7 @@ export const handleOpen = (ws: ServerWebSocket<WSData>, server: BunServer) => {
     message: { type: "ROOM_EVENT", event: { type: "LIVE_AUDIO", clientId: room.getLiveStreamerId() } },
   });
 
-  sendToClient({
-    ws,
-    message: { type: "ROOM_EVENT", event: { type: "TALKING", clientId: room.getTalkerId() } },
-  });
+  sendToClient({ ws, message: room.getCallMessage() });
 
   sendToClient({
     ws,
@@ -178,19 +175,21 @@ export const handleOpen = (ws: ServerWebSocket<WSData>, server: BunServer) => {
 
 // About four times the size the client sends
 const MAX_LIVE_FRAME_BYTES = 64 * 1024;
-const MAX_VOICE_FRAME_BYTES = 16 * 1024;
+const MAX_VOICE_FRAME_BYTES = 4 * 1024;
 
-/** Voice has no play time, so its frames start with 0. */
-const isVoice = (frame: Buffer) => frame.byteLength >= 8 && frame.readDoubleLE(0) === 0;
+/** Voice has no play time. Its frames start with 0, and leave here with the speaker's number below 0 instead. */
+const isVoice = (frame: Buffer) => frame.byteLength >= 8 && frame.readDoubleLE(0) <= 0;
 
-/** Binary frames are sound. Pass live sound on only from the admin who is sharing, and voice from whoever has the turn. */
+/** Binary frames are sound. Pass live sound on only from the admin who is sharing, and voices from people on the call. */
 const relaySound = (ws: ServerWebSocket<WSData>, frame: Buffer, server: BunServer): void => {
   const { roomId, clientId } = ws.data;
   const room = globalManager.getRoom(roomId);
   room?.markClientSeen(clientId);
 
   if (isVoice(frame)) {
-    if (frame.byteLength > MAX_VOICE_FRAME_BYTES || room?.getTalkerId() !== clientId) return;
+    const voiceId = room?.getVoiceId(clientId);
+    if (!voiceId || frame.byteLength > MAX_VOICE_FRAME_BYTES) return;
+    frame.writeDoubleLE(-voiceId, 0);
     ws.publish(roomId, frame); // to everyone else
     return;
   }
@@ -273,7 +272,9 @@ export const handleClose = (ws: ServerWebSocket<WSData>, server: BunServer) => {
     const room = globalManager.getRoom(roomId);
 
     if (room) {
+      const wasInCall = !!room.getVoiceId(clientId);
       room.removeClient(clientId, ws);
+      if (wasInCall) room.broadcastCall(server);
 
       // Schedule cleanup for rooms with no active connections
       if (!room.hasActiveConnections()) {

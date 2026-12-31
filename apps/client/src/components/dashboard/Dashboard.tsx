@@ -19,7 +19,7 @@ import { FloatingReactions } from "./Reactions";
 import { Right, UnreadDot } from "./Right";
 import { Chat } from "./right/Chat";
 import { SpatialAudio } from "./right/SpatialAudio";
-import { TalkStatus } from "./WalkieTalkie";
+import { CallBar } from "./VoiceCall";
 import { YouTubePlayer } from "./YouTubePlayer";
 
 interface DashboardProps {
@@ -65,8 +65,8 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
     <div className="w-full h-dvh flex flex-col text-white bg-neutral-950">
       <BeatFlash />
       <FloatingReactions />
-      <TalkStatus />
       {!isFullScreen && <TopBar roomId={roomId} />}
+      {isReady && <CallBar />}
 
       {/* Show SyncProgress during reconnection (when user has already started but lost sync) */}
       {!isSynced && hasUserStartedSystem && !isLoadingAudio && <SyncProgress />}

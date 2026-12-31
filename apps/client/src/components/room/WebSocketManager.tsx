@@ -7,7 +7,7 @@ import { getUserLocation } from "@/lib/ip";
 import { playLiveFrame, stopSharing } from "@/lib/liveAudio";
 import { isVoiceFrame } from "@/lib/liveFrames";
 import { getWsUrl } from "@/lib/urls";
-import { playVoiceFrame } from "@/lib/walkieTalkie";
+import { leaveCall, playVoiceFrame } from "@/lib/voiceCall";
 import { useGlobalStore } from "@/store/global";
 import { useRoomStore } from "@/store/room";
 import { sendWSRequest } from "@/utils/ws";
@@ -188,6 +188,7 @@ export const WebSocketManager = ({ roomId }: WebSocketManagerProps) => {
       // Runs on unmount and dependency change
       console.log("Running cleanup for WebSocket connection");
       stopSharing();
+      leaveCall();
 
       window.removeEventListener("pageshow", handlePageShow);
       window.removeEventListener("online", handleOnline);

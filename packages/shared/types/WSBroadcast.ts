@@ -68,10 +68,12 @@ const LiveAudioSchema = z.object({
   clientId: z.string().nullable(),
 });
 
-// Who is talking on the walkie-talkie, if anyone
-const TalkingSchema = z.object({
-  type: z.literal("TALKING"),
-  clientId: z.string().nullable(),
+// Who has their microphone on in the voice call. Voice frames only carry the voiceId
+const CallerSchema = z.object({ clientId: z.string(), voiceId: z.number() });
+export type CallerType = z.infer<typeof CallerSchema>;
+const CallSchema = z.object({
+  type: z.literal("CALL"),
+  callers: z.array(CallerSchema),
 });
 
 // An emoji that floats up on every screen
@@ -96,7 +98,7 @@ const RoomEventSchema = z.object({
     ChatUpdateSchema,
     LoadAudioSourceSchema,
     LiveAudioSchema,
-    TalkingSchema,
+    CallSchema,
     ReactionSchema,
     SleepTimerSchema,
   ]),

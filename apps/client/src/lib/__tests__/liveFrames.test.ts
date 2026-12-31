@@ -1,5 +1,6 @@
 import { describe, expect, it } from "bun:test";
 import {
+  createVoiceGate,
   decodeLiveFrame,
   decodeVoiceFrame,
   encodeLiveFrame,
@@ -24,6 +25,17 @@ describe("live frames", () => {
 });
 
 describe("voice frames", () => {
+  it("sends nothing while it's quiet, and doesn't cut off the start of a word", () => {
+    const gate = createVoiceGate();
+    const [quiet, justBefore, word] = [0, 0.001, 0.2].map((level) => new Float32Array([level]));
+    expect(gate(quiet)).toEqual([]);
+    expect(gate(justBefore)).toEqual([]);
+    expect(gate(word)).toEqual([justBefore, word]);
+    expect(gate(quiet)).toEqual([quiet]); // a short breath
+    for (let i = 0; i < 20; i++) gate(quiet);
+    expect(gate(quiet)).toEqual([]);
+  });
+
   it("shrinks to about 16 kHz, and is never taken for live sound", () => {
     const voice = encodeVoiceFrame(48000, new Float32Array([0.3, 0.6, 0.9, -1, -1, -1, 0.5]));
     const frame = decodeVoiceFrame(voice);

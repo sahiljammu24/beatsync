@@ -1,6 +1,5 @@
 "use client";
 
-import { audioContextManager } from "@/lib/audioContextManager";
 import { cn } from "@/lib/utils";
 import { isVideoStuck, mountVideoPlayer, STEER_INTERVAL_MS, steerVideo, type VideoGoal } from "@/lib/youtube";
 import { getFilteredOutputLatencyMs, useGlobalStore } from "@/store/global";
@@ -20,7 +19,7 @@ const getGoal = (): VideoGoal | null => {
     position: playbackOffset + elapsed,
     offset: playbackOffset,
     run: playbackStartTime,
-    volume: state.getCurrentGainValue() * audioContextManager.getDuckGain(),
+    volume: state.getCurrentGainValue(),
   };
 };
 

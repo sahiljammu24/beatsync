@@ -45,7 +45,7 @@ export const ClientActionEnum = z.enum([
   "LIVENESS_PONG", // Liveness reply to a server LIVENESS_PING
   "SET_USERNAME", // Change your own name in the room
   "SET_LIVE_AUDIO", // Admin starts or stops sharing their computer's sound (sound itself is sent as binary frames)
-  "SET_TALKING", // Start or stop talking to the room (voice is sent as binary frames too)
+  "SET_IN_CALL", // Turn your microphone on or off in the voice call (voices are sent as binary frames too)
 ]);
 
 export const NTPRequestPacketSchema = z.object({
@@ -240,11 +240,11 @@ export const SetLiveAudioSchema = z.object({
   active: z.boolean(),
 });
 
-/** Frees the walkie-talkie when someone's phone freezes mid-sentence. */
-export const MAX_TALK_MS = 60_000;
+/** People who can have their microphone on at once. Every voice is sent to every device. */
+export const MAX_CALLERS = 10;
 
-export const SetTalkingSchema = z.object({
-  type: z.literal(ClientActionEnum.enum.SET_TALKING),
+export const SetInCallSchema = z.object({
+  type: z.literal(ClientActionEnum.enum.SET_IN_CALL),
   active: z.boolean(),
 });
 
@@ -280,7 +280,7 @@ export const WSRequestSchema = z.discriminatedUnion("type", [
   SetLowPassFreqSchema,
   LivenessPongSchema,
   SetLiveAudioSchema,
-  SetTalkingSchema,
+  SetInCallSchema,
   SetUsernameSchema,
 ]);
 export type WSRequestType = z.infer<typeof WSRequestSchema>;

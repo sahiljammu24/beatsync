@@ -26,7 +26,7 @@ import {
   epochNow,
   getYouTubeId,
   LOW_PASS_CONSTANTS,
-  MAX_TALK_MS,
+  MAX_CALLERS,
   NTP_CONSTANTS,
 } from "@beatsync/shared";
 import { AudioSourceSchema, GRID } from "@beatsync/shared/types/basic";
@@ -132,7 +132,8 @@ export class RoomManager {
   private lowPassFreq: number = LOW_PASS_CONSTANTS.MAX_FREQ; // Default bypassed (full spectrum)
   private isMetronomeEnabled = false;
   private liveStreamerId: string | null = null;
-  private talker: { clientId: string; until: number } | null = null;
+  private callers = new Map<string, number>(); // clientId to voiceId
+  private nextVoiceId = 1;
   private sleepTimer?: { endsAt: number; timeout: NodeJS.Timeout };
   // Map of trackId to job status
   private activeStreamJobs = new Map<string, { status: string }>();
@@ -334,6 +335,7 @@ export class RoomManager {
     this.cancelCleanup();
 
     const { username, clientId } = ws.data;
+    this.callers.delete(clientId); // a new page starts with its microphone off
 
     // Check if this client has cached data from a previous connection
     const clientData: ClientDataType = {
@@ -392,6 +394,7 @@ export class RoomManager {
 
     // Only remove from wsConnections, keep clientData for rejoin scenarios
     this.wsConnections.delete(clientId);
+    this.callers.delete(clientId);
     if (this.demoAudioReadyClients.delete(clientId)) {
       this.debouncedAudioReady();
     }
@@ -861,18 +864,26 @@ export class RoomManager {
     this.liveStreamerId = active ? (this.getLiveStreamerId() ?? clientId) : null;
   }
 
-  /** Who is talking on the walkie-talkie. Someone who left or ran out of time no longer counts. */
-  getTalkerId(): string | null {
-    const { talker } = this;
-    if (!talker || epochNow() > talker.until) return null;
-    return this.getClients().some((client) => client.clientId === talker.clientId) ? talker.clientId : null;
+  /** The number that marks someone's voice, if their microphone is on. */
+  getVoiceId(clientId: string): number | undefined {
+    return this.callers.get(clientId);
   }
 
-  /** One voice at a time: the first person keeps the turn until they let go. */
-  setTalking(clientId: string, active: boolean): void {
-    const talkerId = this.getTalkerId();
-    if (active && !talkerId) this.talker = { clientId, until: epochNow() + MAX_TALK_MS };
-    if (!active && talkerId === clientId) this.talker = null;
+  /** Anyone can join the voice call until it is full. */
+  setInCall(clientId: string, active: boolean): void {
+    if (!active) this.callers.delete(clientId);
+    else if (this.wsConnections.has(clientId) && !this.callers.has(clientId) && this.callers.size < MAX_CALLERS) {
+      this.callers.set(clientId, this.nextVoiceId++);
+    }
+  }
+
+  getCallMessage(): WSBroadcastType {
+    const callers = [...this.callers].map(([clientId, voiceId]) => ({ clientId, voiceId }));
+    return { type: "ROOM_EVENT", event: { type: "CALL", callers } };
+  }
+
+  broadcastCall(server: BunServer): void {
+    sendBroadcast({ server, roomId: this.roomId, message: this.getCallMessage() });
   }
 
   getSleepTimerEnd(): number | null {

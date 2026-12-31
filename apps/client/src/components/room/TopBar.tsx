@@ -4,7 +4,7 @@ import { Users } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { RoomQRCode } from "../dashboard/CopyRoom";
-import { TalkButton } from "../dashboard/WalkieTalkie";
+import { TalkButton } from "../dashboard/VoiceCall";
 import { ThemeToggle } from "../ThemeToggle";
 import { SyncProgress } from "../ui/SyncProgress";
 import { SyncStatus } from "./SyncStatus";

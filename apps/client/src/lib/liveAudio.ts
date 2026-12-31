@@ -14,9 +14,13 @@ const MAX_UNSENT_BYTES = 512 * 1024;
 // shortcut: uncompressed sound, about 1.5 Mbit/s per device; switch to Opus for rooms over the internet
 const CAPTURE_WORKLET = `
 registerProcessor("live-capture", class extends AudioWorkletProcessor {
-  left = new Float32Array(4096);
-  right = new Float32Array(4096);
-  filled = 0;
+  constructor({ processorOptions }) {
+    super();
+    this.size = processorOptions.size; // a multiple of 128
+    this.left = new Float32Array(this.size);
+    this.right = new Float32Array(this.size);
+    this.filled = 0;
+  }
   process([input]) {
     // No input means silence; keep counting so the timeline stays steady
     const size = input[0]?.length ?? 128;
@@ -28,7 +32,7 @@ registerProcessor("live-capture", class extends AudioWorkletProcessor {
       this.right.fill(0, this.filled, this.filled + size);
     }
     this.filled += size;
-    if (this.filled >= 4096) {
+    if (this.filled >= this.size) {
       this.port.postMessage([this.left, this.right]);
       this.filled = 0;
     }
@@ -72,10 +76,11 @@ export const stopSharing = () => {
 /** Admins can also end someone else's share. */
 export const endLive = () => (sharing ? stopSharing() : setLive(false));
 
-/** Hands over the sound of a track in pieces of 4096 samples. Gives a function that ends it. */
+/** Hands over the sound of a track in pieces of the given number of samples. Gives a function that ends it. */
 export const captureSound = async (
   track: MediaStreamTrack,
-  onSound: (left: Float32Array, right: Float32Array, sampleRate: number) => void
+  onSound: (left: Float32Array, right: Float32Array, sampleRate: number) => void,
+  size = 4096
 ) => {
   const context = audioContextManager.getContext();
   if (loadedIn !== context) {
@@ -84,7 +89,7 @@ export const captureSound = async (
     loadedIn = context;
   }
   const source = context.createMediaStreamSource(new MediaStream([track]));
-  const capture = new AudioWorkletNode(context, "live-capture", { numberOfOutputs: 0 });
+  const capture = new AudioWorkletNode(context, "live-capture", { numberOfOutputs: 0, processorOptions: { size } });
   capture.port.onmessage = ({ data: [left, right] }: MessageEvent<[Float32Array, Float32Array]>) =>
     onSound(left, right, context.sampleRate);
   source.connect(capture);

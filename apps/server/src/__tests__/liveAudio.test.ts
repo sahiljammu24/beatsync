@@ -3,6 +3,7 @@ import { mockR2 } from "@/__tests__/mocks/r2";
 import { createMockServer, createMockWs } from "@/__tests__/mocks/websocket";
 import { globalManager } from "@/managers/GlobalManager";
 import { handleClose, handleMessage, handleOpen } from "@/routes/websocketHandlers";
+import { MAX_CALLERS } from "@beatsync/shared";
 import { beforeEach, describe, expect, it, spyOn } from "bun:test";
 
 mockR2();
@@ -71,35 +72,41 @@ describe("live audio relay", () => {
     expect(await relayed(b)).toBe(true);
   });
 
-  it("lets one person talk at a time, without admin, until they let go, leave or run out of time", async () => {
-    const { server, a, b } = setup();
-    const talk = (ws: typeof a, active: boolean) =>
-      handleMessage(ws, JSON.stringify({ type: "SET_TALKING", active }), server);
-    const heard = async (ws: typeof a, frame = VOICE) => {
+  it("lets everyone talk at once and marks each voice, until they leave", async () => {
+    const { server, room, a, b } = setup();
+    const call = (ws: typeof a, active: boolean) =>
+      handleMessage(ws, JSON.stringify({ type: "SET_IN_CALL", active }), server);
+    /** The number others hear this voice under. */
+    const heard = async (ws: typeof a, frame = Buffer.from(VOICE)) => {
       const publish = spyOn(ws, "publish");
       publish.mockClear();
       await handleMessage(ws, frame, server);
-      return publish.mock.calls.length === 1;
+      return publish.mock.calls.length === 1 ? -frame.readDoubleLE(0) : null;
     };
 
-    expect(await heard(b)).toBe(false);
-    await talk(b, true);
-    await talk(a, true);
-    await talk(a, false); // someone else can't end it
-    expect(await heard(b)).toBe(true);
-    expect(await heard(a)).toBe(false);
-    expect(await heard(b, Buffer.alloc(17 * 1024))).toBe(false);
+    expect(await heard(b)).toBeNull();
+    await call(a, true);
+    await call(b, true);
+    expect(await heard(a)).toBe(1);
+    expect(await heard(b)).toBe(2);
+    const pretending = Buffer.from(VOICE);
+    pretending.writeDoubleLE(-1, 0);
+    expect(await heard(b, pretending)).toBe(2); // not as someone else
+    expect(await heard(b, Buffer.alloc(5 * 1024))).toBeNull();
 
-    await talk(b, false);
-    expect(await heard(b)).toBe(false);
+    await call(b, false);
+    expect(await heard(b)).toBeNull();
+    expect(await heard(a)).toBe(1);
 
-    await talk(b, true);
-    const clock = spyOn(performance, "now").mockReturnValue(performance.now() + 61_000);
-    expect(await heard(b)).toBe(false);
-    clock.mockRestore();
-
+    await call(b, true);
     handleClose(b, server);
-    await talk(a, true);
-    expect(await heard(a)).toBe(true);
+    expect(room.getVoiceId("b")).toBeUndefined();
+    handleOpen(b, server); // a new page starts with its microphone off
+    expect(await heard(b)).toBeNull();
+
+    for (let i = 0; i < MAX_CALLERS; i++) handleOpen(createMockWs({ clientId: `c${i}`, roomId: ROOM_ID }), server);
+    for (let i = 0; i < MAX_CALLERS; i++) room.setInCall(`c${i}`, true);
+    expect(room.getVoiceId(`c${MAX_CALLERS - 2}`)).toBeDefined();
+    expect(room.getVoiceId(`c${MAX_CALLERS - 1}`)).toBeUndefined(); // full, together with a
   });
 });

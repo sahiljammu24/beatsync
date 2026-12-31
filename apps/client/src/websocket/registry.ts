@@ -1,5 +1,5 @@
 import { handleLiveAudioChange, stopSharing } from "@/lib/liveAudio";
-import { handleTalkingChange } from "@/lib/walkieTalkie";
+import { handleCallChange } from "@/lib/voiceCall";
 import { useChatStore } from "@/store/chat";
 import { useGlobalStore } from "@/store/global";
 import { showReaction } from "@/store/reactions";
@@ -33,8 +33,8 @@ const ROOM_EVENT_REGISTRY: {
   LIVE_AUDIO: (event) => {
     handleLiveAudioChange(event.clientId);
   },
-  TALKING: (event) => {
-    handleTalkingChange(event.clientId);
+  CALL: (event) => {
+    handleCallChange(event.callers);
   },
   REACTION: (event) => {
     showReaction(event.emoji, event.clientId);

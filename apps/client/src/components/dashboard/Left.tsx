@@ -8,7 +8,7 @@ import { ConnectedUsersList } from "./ConnectedUsersList";
 import { GlobalVolumeControl } from "./GlobalVolumeControl";
 import { LiveAudio } from "./LiveAudio";
 import { PlaybackPermissions } from "./PlaybackPermissions";
-import { WalkieTalkieSwitch } from "./WalkieTalkie";
+import { VoiceCallSwitch } from "./VoiceCall";
 
 interface LeftProps {
   className?: string;
@@ -32,7 +32,7 @@ export const Left = ({ className }: LeftProps) => {
       </div>
 
       <LiveAudio />
-      <WalkieTalkieSwitch />
+      <VoiceCallSwitch />
 
       <ConnectedUsersList />
 

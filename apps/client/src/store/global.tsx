@@ -18,6 +18,7 @@ import { sendWSRequest } from "@/utils/ws";
 import {
   AudioSourceSchema,
   AudioSourceType,
+  CallerType,
   ClientActionEnum,
   ClientDataType,
   GlobalVolumeConfigType,
@@ -156,7 +157,9 @@ interface GlobalStateValues {
 
   // Client sharing their computer's sound, if any
   liveStreamerId: string | null;
-  talkerId: string | null; // who is talking on the walkie-talkie
+  callers: CallerType[]; // people with their microphone on
+  speakingIds: string[]; // the callers speaking right now
+  isMicChanging: boolean; // the microphone is turning on or off, which can interrupt the sound
   sleepTimerEndsAt: number | null; // epoch ms
   liveLevel: number; // loudness of the live sound, 0 to 5
   isLiveSilent: boolean; // nothing heard for a few seconds
@@ -298,7 +301,9 @@ const initialState: GlobalStateValues = {
   isMetronomeActive: false,
 
   liveStreamerId: null,
-  talkerId: null,
+  callers: [],
+  speakingIds: [],
+  isMicChanging: false,
   liveLevel: 0,
   isLiveSilent: false,
 
@@ -566,6 +571,19 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
     set({ isInitingSystem: true, hasUserStartedSystem: false });
   };
 
+  /** Phones can interrupt the sound while the microphone turns on or off. Carry on where the room is now. */
+  const continueAfterMicChange = async () => {
+    try {
+      await audioContextManager.resume();
+    } catch {
+      stopAndResetIfPlaying("Couldn't resume after the microphone changed");
+      return;
+    }
+    const { isPlaying, socket } = get();
+    if (!isPlaying || socket?.readyState !== WebSocket.OPEN) return;
+    sendWSRequest({ ws: socket, request: { type: ClientActionEnum.enum.SYNC } });
+  };
+
   // Synchronous, so a reset never leaves the store without a player
   const initializeAudio = () => {
     console.log("initializeAudio()");
@@ -578,6 +596,10 @@ export const useGlobalStore = create<GlobalState>((set, get) => {
     audioContextManager.setStateChangeCallback((state) => {
       console.log(`AudioContext state changed to: ${state}`);
 
+      if (isAudioContextPaused(state) && get().isMicChanging) {
+        void continueAfterMicChange();
+        return;
+      }
       if (isAudioContextPaused(state)) {
         // Only reset the init UI if audio was actively playing.
         // iOS frequently toggles AudioContext between running/suspended due to the

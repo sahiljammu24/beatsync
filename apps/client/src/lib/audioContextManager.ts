@@ -1,8 +1,5 @@
 import { LOW_PASS_CONSTANTS } from "@beatsync/shared";
 
-const DUCKED_GAIN = 0.2;
-const DUCK_SECONDS = 0.6;
-
 /** iOS 18+ uses a non-standard "interrupted" state (e.g. phone call, Siri) */
 export function isAudioContextPaused(state: AudioContextState | string | undefined | null): boolean {
   return state === "suspended" || state === "interrupted";
@@ -27,8 +24,6 @@ class AudioContextManager {
   private audioContext: AudioContext | null = null;
   private masterGainNode: GainNode | null = null;
   private lowPassFilterNode: BiquadFilterNode | null = null;
-  private duckNode: GainNode | null = null;
-  private duckedUntil = 0;
   private stateChangeCallback: ((state: AudioContextState) => void) | null = null;
   private wakeLock: WakeLockSentinel | null = null;
   private hasVisibilityListener = false;
@@ -260,12 +255,12 @@ class AudioContextManager {
   }
 
   /**
-   * Setup the audio graph: lowPassFilter → masterGain → duck → destination
+   * Setup the audio graph: lowPassFilter → masterGain → destination
    */
   private setupMasterGain(): void {
     if (!this.audioContext) return;
 
-    // Chain: source → lowPassFilter → masterGain → duck → destination
+    // Chain: source → lowPassFilter → masterGain → destination
     this.lowPassFilterNode = this.audioContext.createBiquadFilter();
     this.lowPassFilterNode.type = "lowpass";
     this.lowPassFilterNode.frequency.value = LOW_PASS_CONSTANTS.MAX_FREQ; // Bypassed by default
@@ -275,10 +270,7 @@ class AudioContextManager {
     this.masterGainNode.gain.value = 1.0;
 
     this.lowPassFilterNode.connect(this.masterGainNode);
-    this.duckNode = this.audioContext.createGain();
-    this.duckedUntil = 0;
-    this.masterGainNode.connect(this.duckNode);
-    this.duckNode.connect(this.audioContext.destination);
+    this.masterGainNode.connect(this.audioContext.destination);
 
     // Bluetooth keepalive: prevents A2DP buffer from resettling between pause/play
     // cycles. Uses inaudibly quiet signal (-80dB) instead of gain=0, because browsers
@@ -339,22 +331,6 @@ class AudioContextManager {
     } else {
       this.masterGainNode.gain.value = clampedValue;
     }
-  }
-
-  /** Turns the music down for a moment, so a voice can be heard over it. Call again while the voice goes on. */
-  duckMusic(): void {
-    if (!this.duckNode || !this.audioContext) return;
-    const now = this.audioContext.currentTime;
-    this.duckedUntil = now + DUCK_SECONDS;
-    const { gain } = this.duckNode;
-    gain.cancelScheduledValues(now);
-    gain.setTargetAtTime(DUCKED_GAIN, now, 0.05);
-    gain.setTargetAtTime(1, this.duckedUntil, 0.15);
-  }
-
-  /** The same for YouTube's player, which doesn't play through here. */
-  getDuckGain(): number {
-    return this.getCurrentTime() < this.duckedUntil ? DUCKED_GAIN : 1;
   }
 
   /**
