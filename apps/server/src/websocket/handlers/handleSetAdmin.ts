@@ -21,4 +21,5 @@ export const handleSetAdmin: HandlerFunction<ExtractWSRequestFrom["SET_ADMIN"]> 
       },
     },
   });
+  room.broadcastCall(server);
 };

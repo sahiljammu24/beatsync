@@ -175,7 +175,7 @@ export const handleOpen = (ws: ServerWebSocket<WSData>, server: BunServer) => {
 
 // About four times the size the client sends
 const MAX_LIVE_FRAME_BYTES = 64 * 1024;
-const MAX_VOICE_FRAME_BYTES = 4 * 1024;
+const MAX_VOICE_FRAME_BYTES = 12 + 4 * 1024;
 
 /** Voice has no play time. Its frames start with 0, and leave here with the speaker's number below 0 instead. */
 const isVoice = (frame: Buffer) => frame.byteLength >= 8 && frame.readDoubleLE(0) <= 0;

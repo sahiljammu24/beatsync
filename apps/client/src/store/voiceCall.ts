@@ -6,7 +6,7 @@ export const useVoiceCallStore = create(
   persist(
     () => ({
       isOn: true, // off means it neither hears nor sends voices
-      volume: 1, // how loud the voices are, up to 2
+      volume: 1, // how loud the voices are, up to 3
       hasHeadphones: false, // no echo to remove, so the music can keep its full quality
     }),
     { name: "voice-call" }

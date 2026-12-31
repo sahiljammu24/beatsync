@@ -450,6 +450,7 @@ export class RoomManager {
     if (!client) return;
     client.isAdmin = isAdmin;
     this.clientData.set(targetClientId, client);
+    if (this.isMuted(targetClientId)) this.callers.delete(targetClientId); // only being an admin let them talk
   }
 
   setUsername(clientId: string, username: string): void {
@@ -870,10 +871,14 @@ export class RoomManager {
     return this.callers.get(clientId);
   }
 
+  private isMuted(clientId: string): boolean {
+    return this.mutedIds.has(clientId) && !this.clientData.get(clientId)?.isAdmin;
+  }
+
   /** Anyone can join the voice call until it is full. */
   setInCall(clientId: string, active: boolean): void {
     if (!active) this.callers.delete(clientId);
-    else if (this.mutedIds.has(clientId) && !this.clientData.get(clientId)?.isAdmin) return;
+    else if (this.isMuted(clientId)) return;
     else if (this.wsConnections.has(clientId) && !this.callers.has(clientId) && this.callers.size < MAX_CALLERS) {
       this.callers.set(clientId, this.nextVoiceId++);
     }

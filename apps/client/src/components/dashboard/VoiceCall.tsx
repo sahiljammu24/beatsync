@@ -3,11 +3,12 @@
 import { getClientId } from "@/lib/clientId";
 import { IS_DEMO_MODE } from "@/lib/demo";
 import { cn } from "@/lib/utils";
-import { canTalk, setHasHeadphones, setMuted, toggleMicrophone, turnVoiceCall } from "@/lib/voiceCall";
+import { canTalk, setHasHeadphones, setMuted, testMicrophone, toggleMicrophone, turnVoiceCall } from "@/lib/voiceCall";
 import { useGlobalStore } from "@/store/global";
 import { useVoiceCallStore } from "@/store/voiceCall";
 import type { ClientDataType } from "@beatsync/shared";
 import { Headphones, Mic, MicOff, Phone, Volume2 } from "lucide-react";
+import { useState } from "react";
 import { Button } from "../ui/button";
 import { DropdownMenuItem } from "../ui/dropdown-menu";
 import { Slider } from "../ui/slider";
@@ -35,6 +36,33 @@ export const TalkButton = ({ hasLabel }: { hasLabel?: boolean }) => {
       <Mic className="size-4" aria-hidden />
       {hasLabel && <span className="hidden sm:inline">{isInCall ? "Mic on" : "Talk"}</span>}
     </button>
+  );
+};
+
+const TEST_LABELS = { idle: "Test", recording: "Speak now", playing: "Playing" };
+
+const MicrophoneTest = () => {
+  const isInCall = useIsInCall();
+  const [step, setStep] = useState<keyof typeof TEST_LABELS>("idle");
+  if (!canTalk()) return null;
+  const start = async () => {
+    setStep("recording");
+    await testMicrophone(() => setStep("playing"));
+    setStep("idle");
+  };
+  return (
+    <div className="flex items-center gap-3">
+      <Mic className="size-5 shrink-0 text-neutral-400" aria-hidden />
+      <span className="min-w-0 flex-1">
+        <span className="block font-medium text-white">Test your microphone</span>
+        <span className="block text-xs text-neutral-400">
+          {isInCall ? "Leave the call first." : "Speak for 4 seconds, then hear how you sound to others."}
+        </span>
+      </span>
+      <Button size="sm" variant="secondary" disabled={isInCall || step !== "idle"} onClick={start} aria-live="polite">
+        {TEST_LABELS[step]}
+      </Button>
+    </div>
   );
 };
 
@@ -70,13 +98,14 @@ export const VoiceCallSettings = () => {
             </span>
             <Switch aria-label="I use headphones" checked={hasHeadphones} onCheckedChange={setHasHeadphones} />
           </label>
+          <MicrophoneTest />
           <div className="flex items-center gap-3">
             <Volume2 className="size-5 shrink-0 text-neutral-400" aria-hidden />
             <span className="shrink-0 font-medium text-white">Voices</span>
             <Slider
               aria-label="Volume of voices on this device"
               value={[volume * 100]}
-              max={200}
+              max={300}
               step={5}
               onValueChange={([value]) => useVoiceCallStore.setState({ volume: value / 100 })}
             />

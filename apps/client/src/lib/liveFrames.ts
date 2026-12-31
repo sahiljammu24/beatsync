@@ -27,11 +27,13 @@ export const decodeLiveFrame = (frame: ArrayBuffer) => {
   return { playAt: header.getFloat64(0, true), sampleRate: header.getUint32(8, true), left, right };
 };
 
-const VOICE_RATE = 16000;
+const VOICE_RATE = 24000;
+/** How many samples become one. */
+export const voiceStep = (sampleRate: number) => Math.max(1, Math.round(sampleRate / VOICE_RATE));
 
-/** A voice on the call: 0 instead of a play time, which the server swaps for the speaker's number below 0, then one channel at about 16 kHz, a sixth of the size of live sound. */
+/** A voice on the call: 0 instead of a play time, which the server swaps for the speaker's number below 0, then one channel at about 24 kHz, a quarter of the size of live sound. */
 export const encodeVoiceFrame = (sampleRate: number, sound: Float32Array) => {
-  const step = Math.max(1, Math.floor(sampleRate / VOICE_RATE));
+  const step = voiceStep(sampleRate);
   const length = Math.floor(sound.length / step);
   const frame = new ArrayBuffer(HEADER_BYTES + length * 2);
   new DataView(frame).setUint32(8, Math.round(sampleRate / step), true);
@@ -54,20 +56,68 @@ export const decodeVoiceFrame = (frame: ArrayBuffer) => {
   return { voiceId: -header.getFloat64(0, true), sampleRate: header.getUint32(8, true), samples };
 };
 
-const VOICE_PEAK = 0.015;
 const HANG_PIECES = 14; // about 600 ms, so the ends of words and short breaths stay
 
-/** Gives the pieces worth sending: nothing while it's quiet, and the piece before a voice starts, so words aren't cut. */
-export const createVoiceGate = () => {
+const peakOf = (sound: Float32Array) => sound.reduce((peak, sample) => Math.max(peak, Math.abs(sample)), 0);
+
+/**
+ * Gives the pieces worth sending: nothing while it's quiet, and the piece before a voice starts, so words aren't cut.
+ * Phones differ a lot in how loud a voice comes in, so it has to stand out from the background noise.
+ */
+export const createVoiceGate = (minPeak: number) => {
   let open = 0;
+  let noise = Infinity;
   let previous: Float32Array | null = null;
   return (sound: Float32Array): Float32Array[] => {
     const wasOpen = open > 0;
-    open = sound.some((sample) => Math.abs(sample) > VOICE_PEAK) ? HANG_PIECES : open - 1;
+    const peak = peakOf(sound);
+    noise = Math.max(minPeak / 3, Math.min(peak, noise * 1.003)); // falls at once, rises slowly
+    open = peak > noise * 3 ? HANG_PIECES : open - 1;
     const before = previous;
     previous = sound;
     if (open <= 0) return [];
     return wasOpen || !before ? [sound] : [before, sound];
+  };
+};
+
+const VOICE_LEVEL = 0.14;
+
+/** Brings every voice to the same good loudness, up to the given number of times louder. */
+export const createLeveler = (maxGain: number) => {
+  let gain = 1;
+  let voice = 0; // how loud the talking was lately
+  return (sound: Float32Array) => {
+    const level = Math.sqrt(sound.reduce((sum, sample) => sum + sample * sample, 0) / sound.length);
+    const from = gain;
+    voice = Math.max(level, voice * 0.995);
+    // Not between words, or the background would swell up and the next word would shout
+    if (level > voice * 0.3 && level * maxGain > VOICE_LEVEL / 6) {
+      const target = Math.min(maxGain, VOICE_LEVEL / level);
+      gain += (target - gain) * (target < gain ? 0.5 : 0.15);
+    }
+    gain = Math.min(gain, 0.95 / peakOf(sound));
+    // Changed little by little, because a sudden step clicks
+    return sound.map((sample, i) => sample * (from + ((gain - from) * i) / sound.length));
+  };
+};
+
+/**
+ * Converts pieces of one sound to another sample rate as if they were one long piece. Left to the browser,
+ * each piece is converted on its own and every join crackles.
+ */
+export const createResampler = (fromRate: number, toRate: number) => {
+  let position = 0;
+  let last = 0;
+  return (sound: Float32Array<ArrayBuffer>) => {
+    const result: number[] = [];
+    for (; position < sound.length - 1; position += fromRate / toRate) {
+      const i = Math.floor(position);
+      const before = i < 0 ? last : sound[i];
+      result.push(before + (sound[i + 1] - before) * (position - i));
+    }
+    position -= sound.length;
+    last = sound[sound.length - 1];
+    return Float32Array.from(result);
   };
 };
 

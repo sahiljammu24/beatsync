@@ -4,7 +4,7 @@ import { cn } from "@/lib/utils";
 import { isVideoStuck, mountVideoPlayer, STEER_INTERVAL_MS, steerVideo, type VideoGoal } from "@/lib/youtube";
 import { getFilteredOutputLatencyMs, useGlobalStore } from "@/store/global";
 import { getYouTubeId } from "@beatsync/shared";
-import { GripHorizontal, Maximize2, Minimize2 } from "lucide-react";
+import { Eye, EyeOff, GripHorizontal, Maximize2, Minimize2 } from "lucide-react";
 import { motion, useDragControls, useMotionValue } from "motion/react";
 import { useEffect, useRef, useState, type RefObject } from "react";
 
@@ -29,16 +29,21 @@ export const YouTubePlayer = ({
   hasLyrics,
   isMinimized,
   onToggleSize,
+  isHidden,
+  onToggleHidden,
   area,
 }: {
   isFullScreen: boolean;
   hasLyrics: boolean;
   isMinimized: boolean;
   onToggleSize: () => void;
+  /** YouTube forbids sound from a hidden player, so this device also stops playing */
+  isHidden: boolean;
+  onToggleHidden: () => void;
   /** Where the small video can be dragged */
   area: RefObject<HTMLDivElement | null>;
 }) => {
-  const isSmall = isMinimized && !isFullScreen;
+  const isSmall = isMinimized && !isFullScreen && !isHidden;
   const drag = useDragControls();
   const x = useMotionValue(0);
   const y = useMotionValue(0);
@@ -47,17 +52,17 @@ export const YouTubePlayer = ({
   const [isStuck, setIsStuck] = useState(false);
   const isSelected = useGlobalStore((state) => !!getYouTubeId(state.selectedAudioUrl));
 
+  useEffect(() => mountVideoPlayer(host.current!), []);
+
   useEffect(() => {
-    const unmount = mountVideoPlayer(host.current!);
     const timer = setInterval(() => {
-      steerVideo(getGoal());
+      steerVideo(isHidden ? null : getGoal());
       setIsStuck(isVideoStuck());
     }, STEER_INTERVAL_MS);
     return () => {
       clearInterval(timer);
-      unmount();
     };
-  }, []);
+  }, [isHidden]);
 
   return (
     <motion.div
@@ -93,12 +98,29 @@ export const YouTubePlayer = ({
               <GripHorizontal className="size-4" aria-hidden />
             </div>
           )}
+          {isHidden && (
+            <p role="status" className="min-w-0 flex-1 truncate pl-3 text-xs">
+              Video hidden, silent here
+            </p>
+          )}
+          <button
+            type="button"
+            onClick={onToggleHidden}
+            title={isHidden ? undefined : "Hide the video and silence it on this device"}
+            className="ml-auto flex h-full shrink-0 cursor-pointer items-center gap-1.5 rounded-md px-3 text-xs outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-inset"
+          >
+            {isHidden ? <Eye className="size-4" aria-hidden /> : <EyeOff className="size-4" aria-hidden />}
+            {isHidden ? "Show" : "Hide"}
+          </button>
           <button
             type="button"
             aria-label={sizeLabel}
             title={sizeLabel}
             onClick={onToggleSize}
-            className="ml-auto flex h-full w-11 cursor-pointer items-center justify-center rounded-md outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-inset"
+            className={cn(
+              "flex h-full w-11 shrink-0 cursor-pointer items-center justify-center rounded-md outline-none hover:text-white focus-visible:ring-2 focus-visible:ring-neutral-400 focus-visible:ring-inset",
+              isHidden && "hidden"
+            )}
           >
             {isMinimized ? <Maximize2 className="size-4" /> : <Minimize2 className="size-4" />}
           </button>
@@ -113,6 +135,7 @@ export const YouTubePlayer = ({
         ref={host}
         className={cn(
           "w-full overflow-hidden bg-black",
+          isHidden && "hidden",
           isFullScreen
             ? cn("min-h-[200px] flex-1", hasLyrics && "max-lg:aspect-video max-lg:flex-none")
             : cn("h-[200px]", !isSmall && "lg:rounded-md")

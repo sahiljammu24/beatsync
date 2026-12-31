@@ -91,6 +91,14 @@ describe("live audio relay", () => {
     handleOpen(b, server);
     await mute(b, "b", false);
     expect(await canTalk(b)).toBe(false);
+
+    const setAdmin = (isAdmin: boolean) =>
+      handleMessage(a, JSON.stringify({ type: "SET_ADMIN", clientId: "b", isAdmin }), server);
+    await setAdmin(true);
+    expect(await canTalk(b)).toBe(true);
+    await setAdmin(false); // still muted, so losing admin ends the talking too
+    expect(room.getVoiceId("b")).toBeUndefined();
+
     await mute(a, "b", false);
     expect(await canTalk(b)).toBe(true);
   });

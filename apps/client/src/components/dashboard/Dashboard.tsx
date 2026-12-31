@@ -47,14 +47,15 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
   const isYouTubeSelected = !!getYouTubeId(selectedAudioUrl);
 
   const [isVideoMinimized, setIsVideoMinimized] = useState(false);
+  const [wantsVideoHidden, setWantsVideoHidden] = useState(false);
   const videoArea = useRef<HTMLDivElement>(null);
-  const isVideoFloating = isYouTubeSelected && isVideoMinimized;
-  // So the last songs can be scrolled out from under the small video
-  const videoSpace = isVideoFloating && "*:pb-[320px]";
 
   const isReady = isSynced && !isLoadingAudio;
   const fullScreen = useFullScreen();
   const isFullScreen = fullScreen.isOn && isReady;
+  const isVideoHidden = wantsVideoHidden && !isFullScreen;
+  // So the last songs can be scrolled out from under the small video
+  const videoSpace = isYouTubeSelected && isVideoMinimized && !isVideoHidden && "*:pb-[320px]";
   const hasUnreadChat = useUnreadChat(mobileTab === "chat" && !isFullScreen);
 
   const isLive = !!useLiveStreamer();
@@ -87,6 +88,8 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
                   hasLyrics={!!lyrics}
                   isMinimized={isVideoMinimized}
                   onToggleSize={() => setIsVideoMinimized(!isVideoMinimized)}
+                  isHidden={isVideoHidden}
+                  onToggleHidden={() => setWantsVideoHidden(!wantsVideoHidden)}
                   area={videoArea}
                 />
               )}
@@ -118,7 +121,11 @@ export const Dashboard = ({ roomId }: DashboardProps) => {
                 {/* Desktop: everything side by side */}
                 <div className="hidden lg:flex lg:flex-1 lg:overflow-hidden min-h-0">
                   <Left
-                    className={cn("flex", isYouTubeSelected && (isVideoMinimized ? "lg:pb-[260px]" : "mb-[256px]"))}
+                    className={cn(
+                      "flex",
+                      isYouTubeSelected &&
+                        (isVideoHidden ? "mb-[48px]" : isVideoMinimized ? "lg:pb-[260px]" : "mb-[256px]")
+                    )}
                   />
                   <Main onCloseTip={closeTip} />
                   <Right />
